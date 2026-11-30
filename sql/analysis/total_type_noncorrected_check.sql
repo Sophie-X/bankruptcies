@@ -1,5 +1,5 @@
 CREATE SCHEMA IF NOT EXISTS qa;
-CREATE OR REPLACE VIEW qa.silver_total_type
+CREATE OR REPLACE VIEW analysis.silver_total_type_noncorrected_check
 AS
 WITH t as (SELECT
     period_key,
