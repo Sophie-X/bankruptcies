@@ -1,0 +1,64 @@
+CREATE OR REPLACE VIEW analysis.session_day_rebuild_proportional
+AS
+WITH 
+    a AS (
+        SELECT
+            period_key,
+            session_days,
+            LEFT(period_key, 4) AS year,
+            noncorrected_bankruptcies_companies / session_days AS noncorrected_bankruptcies_companies_per_session_day,
+            noncorrected_bankruptcies_sole / session_days AS noncorrected_bankruptcies_sole_per_session_day,
+            noncorrected_bankruptcies_companies AS noncorrected_bankruptcies_companies_total,
+            noncorrected_bankruptcies_sole AS noncorrected_bankruptcies_sole_total,
+            corrected_bankruptcies_companies / noncorrected_bankruptcies_companies AS cbs_correction_factor_companies,
+            corrected_bankruptcies_sole / noncorrected_bankruptcies_sole AS cbs_correction_factor_sole
+        FROM analysis.session_day_factor_by_month
+        WHERE LEFT(period_key, 4) IS DISTINCT FROM '2026'
+    ),
+    b AS (
+        SELECT
+            period_key,
+            session_days,
+            year,
+            cbs_correction_factor_companies,
+            cbs_correction_factor_sole,
+            SUM(noncorrected_bankruptcies_companies_per_session_day) OVER (PARTITION BY year) AS noncorrected_bankruptcies_companies_pace,
+            SUM(noncorrected_bankruptcies_sole_per_session_day) OVER (PARTITION BY year) AS noncorrected_bankruptcies_sole_pace,
+            SUM(noncorrected_bankruptcies_companies_total) OVER (PARTITION BY year) AS noncorrected_bankruptcies_companies_total,
+            SUM(noncorrected_bankruptcies_sole_total) OVER (PARTITION BY year) AS noncorrected_bankruptcies_sole_total
+        FROM a
+    ),
+    c AS (
+        SELECT
+            period_key,
+            session_days,
+            year,
+            cbs_correction_factor_companies,
+            cbs_correction_factor_sole,
+            noncorrected_bankruptcies_companies_total / noncorrected_bankruptcies_companies_pace AS standard_session_days_companies,
+            noncorrected_bankruptcies_sole_total / noncorrected_bankruptcies_sole_pace AS standard_session_days_sole
+        FROM b
+    ),
+    d AS (
+        SELECT 
+            period_key,
+            session_days,
+            year,
+            cbs_correction_factor_companies,
+            standard_session_days_companies / session_days AS calculated_correction_factor_companies,
+            cbs_correction_factor_sole,
+            standard_session_days_sole / session_days AS calculated_correction_factor_sole
+        FROM c
+    ),
+    e AS (
+        SELECT  
+            period_key,
+            session_days,
+            year,
+            cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
+            cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
+        FROM d
+    )
+    SELECT
+    * 
+    FROM e
