@@ -3,13 +3,13 @@ AS
 WITH
     sp AS (
         SELECT 
-            MAX(sp.period_date) AS last_reference_date
+            MAX(sp.period_start_date) AS last_reference_date
         FROM silver.dim_periods sp
-        WHERE sp.period_type = 'MM' 
+        WHERE sp.period_type = 'MM'  AND sp.is_published = TRUE
     ),
     sb AS (
         SELECT 
-            MAX(dp.period_date) AS last_fact_date
+            MAX(dp.period_start_date) AS last_fact_date
         FROM silver.fact_bankruptcies sb
         JOIN silver.dim_periods dp ON sb.period_key = dp.period_key
         WHERE dp.period_type = 'MM'
@@ -18,6 +18,7 @@ WITH
         SELECT 
             MAX(stopped_at::date) AS last_load_date
         FROM control.load_runs
+        WHERE table_loaded = '82244ENG'
     ),
     sq AS (
         SELECT
