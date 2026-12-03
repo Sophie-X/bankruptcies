@@ -251,7 +251,7 @@ One row per period, **generated from the calendar** (rebuilt 2026-12-02): every 
 
 **Changing a view's columns.** `CREATE OR REPLACE VIEW` can only **add** columns **at the end**. Existing columns must keep their name, type and position; inserting a column in the middle is read as renaming the column that was there, and PostgreSQL refuses (*cannot change name of view column*). Renaming, retyping or removing a column needs `DROP VIEW … CASCADE`, which also drops every view built on it (gold, QA), so those files have to be run again in dependency order. See the rebuild script in the *Roadmap*. The 2026-12-02 rebuild kept the existing nine columns in place and added the two new ones at the end.
 
-Backlog: derived date attributes from `period_start_date` (year, quarter number, month number, a sortable label such as `2025-03`, latest-period flag), so gold and the model don't each derive them. Coverage: the calendar starts at the first `82244ENG` period (2009), so `83085ENG` periods before 2009 have no row; starting it from the earliest period across both tables would close that. Status: `is_provisional` comes from `82244ENG` only, while `83085ENG` keeps the whole current year provisional; per-table status may belong with each table's facts. Also check whether gold needs both `period_status` and `is_provisional`, since one is derived from the other.
+Backlog: derived date attributes from `period_start_date` (year, quarter number, month number, a sortable label such as `2025-03`, latest-period flag), so gold and the model don't each derive them. First needed: `year` and `month_of_year`, which the `analysis.session_day_effect_*` views now derive themselves. Coverage: the calendar starts at the first `82244ENG` period (2009), so `83085ENG` periods before 2009 have no row; starting it from the earliest period across both tables would close that. Status: `is_provisional` comes from `82244ENG` only, while `83085ENG` keeps the whole current year provisional; per-table status may belong with each table's facts. Also check whether gold needs both `period_status` and `is_provisional`, since one is derived from the other.
 
 ### `silver.dim_sectors`
 
@@ -663,11 +663,31 @@ A short section on how others build and judge early warning systems, so the choi
      Check: per type, the two groups weighted by their months give exactly 1.000, as they must. A fifth Tuesday adds 25% session days and about 18% bankruptcies, so an extra session day is worth about 0.7 of an average one, for both types.
    - **Open: this does not match rebuild v1.** v1 found CBS corrects companies *less* than proportional and sole proprietorships close to proportional; the raw effect here is almost the same for both types. If both hold, CBS's correction over-corrects sole proprietorships relative to their own data. Not needed for the post (which uses the raw effect); check before rebuild v2 and v3 (β per type), e.g. by comparing v1's implied session days per type with this result.
    - **Robustness per year (2026-12-03, `analysis.session_day_effect_by_year`: 32 of 34 year × type rows higher with five Tuesdays, 2 higher with four, no ties):** five-Tuesday months average higher than four-Tuesday months in **17 of 17 years for companies** and **15 of 17 for sole proprietorships** (not in 2018 and 2021, years with only about 40 and 23 sole-proprietorship bankruptcies a month, where a few cases move a month by 10–20%).
+   - **Same-month check (2026-12-03, `analysis.session_day_effect_by_month`):** does the effect hold when month length and season are the same? The all-months comparison could partly reflect them: every February in 2009–2025 had four Tuesdays, and a five-Tuesday month always has 29–31 days. So each calendar month is compared only with itself: per type and month of the year, the average `ratio_to_average` of the five-Tuesday months against that of the four-Tuesday months (five ÷ four − 1, the same calculation as above). February drops out, because it had no five-Tuesday month in this period. 109 four- and 68 five-Tuesday months per type; with the 17 Februaries that is the 194 above.
+
+     | Month | Companies: 4 / 5 Tuesdays (months) | Companies: gap | Sole prop.: gap |
+     |---|---|---|---|
+     | Jan | 10 / 5 | +18.2% | +8.3% |
+     | Mar | 9 / 8 | +32.3% | +18.2% |
+     | Apr | 11 / 4 | +26.1% | +32.8% |
+     | May | 8 / 7 | +15.3% | +15.4% |
+     | Jun | 12 / 5 | +22.1% | +23.8% |
+     | Jul | 10 / 7 | +27.4% | +26.9% |
+     | Aug | 10 / 7 | +13.3% | +19.8% |
+     | Sep | 12 / 5 | +9.4% | +7.5% |
+     | Oct | 10 / 7 | +22.2% | +23.8% |
+     | Nov | 12 / 5 | +39.9% | +20.7% |
+     | Dec | 5 / 8 | **−8.1%** | +18.2% |
+     | **Average of the 11 gaps** | | **+19.8%** (median +22.1%) | **+19.6%** (median +19.8%) |
+     | **Months higher with five Tuesdays** | | **10 of 11** | **11 of 11** |
+
+     The month counts are the same for both types. *Conclusion:* month length and season do not explain the effect; compared within the same calendar month it is about 20%, slightly above the all-months +17.9% / +17.1%. *The one exception,* December for companies, rests on only 5 four-Tuesday Decembers (four were left out as holiday months) in Christmas week. The averages and counts over the 11 months are taken over the rows of the view, every month weighted equally.
    - **Chart (2026-12-03):** every month's ratio as a dot, four vs five Tuesdays, one panel per type, averages as bars; made from the month-level export for the LinkedIn post (kept with the post in Notion, not in the repo).
    - **Views (2026-12-03),** files in `sql/analysis/`, built in this order:
      - `analysis.session_day_effect_monthly`: one row per month and type (national row through the sector level mapping, the two parts without the total, months only, Tuesday-holiday months left out, complete years from the published `JJ` rows): count, the year's average month (`AVG() OVER` per year and type, so it averages only the months left in), and `ratio_to_average`.
      - `analysis.session_day_effect_summary`: per type and number of Tuesdays, the average ratio and the number of months.
      - `analysis.session_day_effect_by_year`: per year and type, the average month with four and with five Tuesdays and which is higher. Raw counts are fine here: within one year every month has the same divisor, so the comparison matches the ratios.
+     - `analysis.session_day_effect_by_month`: per month of the year (read from `period_key`) and type, on `analysis.session_day_effect_monthly`: the average `ratio_to_average` and number of months with four and with five Tuesdays, and the gap (five ÷ four − 1). Only months that have both groups (`HAVING`), so February drops out.
    - **Used for** the LinkedIn post on the Tuesday effect (10 December 2026). Optional: the weighted version (ratio of sums) as a check that the year weighting does not matter.
 
 **Next up (set 2026-11-22), before the list below:**
@@ -756,7 +776,8 @@ bankruptcies/
 │       ├── session_day_correction_rebuild_proportional_summary.sql  # analysis.session_day_rebuild_proportional_summary
 │       ├── session_day_effect_monthly.sql     # analysis.session_day_effect_monthly (each month vs its year's average month)
 │       ├── session_day_effect_summary.sql     # analysis.session_day_effect_summary (five vs four Tuesdays, per type)
-│       └── session_day_effect_by_year.sql     # analysis.session_day_effect_by_year (robustness per year)
+│       ├── session_day_effect_by_year.sql     # analysis.session_day_effect_by_year (robustness per year)
+│       └── session_day_effect_by_month.sql    # analysis.session_day_effect_by_month (same calendar month only: five vs four Tuesdays)
 ├── .env.example               # connection settings template
 ├── requirements.txt
 └── README.md
@@ -864,6 +885,7 @@ bankruptcies/
 - [x] `dim_periods` on a generated calendar that runs into the future, `control.public_holidays` (six rules), `holidays`, `session_days_excl_holidays` and `is_published` (2026-12-02)
 - [x] Freshness check: filter `dim_periods` on `is_published` (2026-12-03)
 - [x] Analysis: raw session-day effect, five vs four Tuesdays per type, with robustness per year (`analysis.session_day_effect_*`, 2026-12-03)
+- [x] Analysis: same-month check, each calendar month compared only with itself (`analysis.session_day_effect_by_month`, 2026-12-03)
 - [ ] QA check that every CBS period exists in `dim_periods`
 - [ ] Model settings in `control` (see *Design choices → Settings, not constants*)
 - [ ] Analysis: event share per level and sector on 2009–2021; freeze the thresholds; score the three baselines on development
@@ -906,6 +928,7 @@ bankruptcies/
 - **Empty measure values are loaded as 0, not null.** Some CBS values are empty, but they arrive in Postgres as 0. This mixes "unknown / not published" with "zero bankruptcies", and it is a transformation in Python, against the design principles. To check: where the 0 comes from (`fillna`, `astype(int)` or the insert), and what CBS shows for those cells. Fix: drop the conversion, store the column as nullable in bronze, and decide in silver or gold how to treat nulls.
 - **Resolved 2026-12-03:** **`qa.silver_freshness_check` read the latest period from `dim_periods` without a filter.** Since the rebuild of 2026-12-02 that is the horizon (2027-12), not the latest month CBS lists, so the check would report our load as behind. Filter on `is_published`.
 - **`analysis.session_day_rebuild_proportional` excludes the incomplete year with a hardcoded `'2026'`.** From 1 January 2027 it would include the incomplete 2027 and give it wrong standard session days, without an error. Derive complete years instead (e.g. years with 12 months).
+- **`analysis.session_day_effect_by_month` reads the month of the year from the key text** (`RIGHT(period_key, 2)`). It works for `YYYYMMnn` keys but depends on the key format. Once `dim_periods` has `month_of_year` (backlog under *`silver.dim_periods`*), read it from there.
 - **`analysis.session_day_effect_summary` repeats the logic of `analysis.session_day_effect_monthly`** instead of reading from it. A change to one (e.g. the filters) would not reach the other. Fix: let the summary select from the monthly view. Both also exclude the total type with the code `'A047596'`, like gold; this goes with step b (`is_total`).
 - `silver.fact_bankruptcies.bankruptcies` is not cast. Its type is whatever pandas chose for the bronze column. Cast it to integer in silver so gold and QA do not each have to.
 - **SIC unknown:** group 4 (*SIC unknown*) sits under the 1st-digit root, so it counts as part of the section level and is in `gold.bankruptcies_monthly_sbi_1` (21 sectors, confirmed 2026-11-13). Decided 2026-11-18: keep it, in gold and in the model (see *Analysis findings*).
