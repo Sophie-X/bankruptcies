@@ -1,0 +1,130 @@
+# Changelog
+
+How the project got to its current state, newest first. The [docs](docs/) describe the current state; results and their dates are in [findings](docs/findings.md).
+
+## 2026-12-03
+
+- **QA:** `qa.silver_freshness_check` fixed for the generated calendar. It read "the latest month CBS lists" as a `MAX` over `dim_periods`, which since 2026-12-02 returns the horizon (2027-12), so the check would have said the load was behind. Now the reference is filtered on `is_published`, the file reads `period_start_date`, and load runs are filtered on `82244ENG`. Confirmed: `OK`. This resolves the known issue on the unfiltered reference and step 1 of the "Now" list.
+- **Analysis:** raw session-day effect measured: five vs four Tuesdays per type, with robustness per year (`analysis.session_day_effect_monthly`, `_summary`, `_by_year`). This answers step 7 of the "Now" list, the headline number for step 1's question.
+- **Analysis:** same-month check, each calendar month compared only with itself (`analysis.session_day_effect_by_month`).
+- Chart of the effect made from the month-level export for the LinkedIn post (kept with the post in Notion, not in the repo).
+
+## 2026-12-02
+
+- **Silver:** `silver.dim_periods` rebuilt on a generated calendar that runs into the future (to 31 December of the following year). Until then every row was a CBS period; now the view also holds unpublished periods up to the horizon. Added: `holidays`, `session_days_excl_holidays` and `is_published`. The rebuild kept the existing nine columns in place and added the two new ones at the end. Checked the same day against an independent calendar calculation (see [silver](docs/silver.md#silverdim_periods)).
+- **Control:** `control.public_holidays` added (`sql/control/public_holidays.sql`): public holidays as six rules, not dates. Decided the same day: holidays as rules in `control`, and `dim_periods` on a generated calendar, with `session_days_excl_holidays` next to `session_days`.
+- **Analysis:** session-day rebuild v1, proportional rule (`analysis.session_day_rebuild_proportional` and its summary): direction confirmed, companies damped more than sole proprietorships, outliers are holiday months.
+- **Plan:** order of the next rebuild versions decided: holidays in the calendar first (done the same day), then v2 on `session_days_excl_holidays`, damping per type, counts next to factors, scoring against the decision rule.
+- **Plan:** "Now" list set: open corrections to views that already exist, before new analysis builds on them.
+
+## 2026-11-30
+
+- **Repo:** `sql/qa/total_type.sql` removed (commit b73906a). The type total query is in `sql/analysis/total_type_noncorrected_check.sql`, as `analysis.silver_total_type_noncorrected_check`.
+
+## 2026-11-29
+
+- **Silver:** `dim_periods` column `period_date` renamed to `period_start_date`. A rename needs `DROP VIEW … CASCADE`, so every view that reads `period_date` (gold, QA, analysis) has to be updated and rerun. Added: `period_end_date`, and court session days as the Tuesday count (`session_days`). This completes step 2 of the next steps (session days in `dim_periods`).
+- **Analysis:** CBS's session-day correction method checked: not published. Question sent to CBS Infoservice (see [findings](docs/findings.md#cbss-correction-method)).
+- **Analysis:** decision rule for the rebuild set before the results (Bland–Altman; 2% median, 95% of months within 5%).
+
+## 2026-11-26
+
+- **Analysis:** `83085ENG` total checked with data: `T001243` is the total, within ±1 rounding.
+- **Analysis:** first comparison of `83085ENG` with `82244ENG`: every year matches exactly.
+
+## 2026-11-22
+
+- **Silver and gold** repointed to the per-table bronze names (`bronze.raw_82244eng_*`). Checked on a fresh database: `gold.bankruptcies_monthly_sbi_1` returns 8,988 rows = 214 months × 21 sections × 2 types. QA still reads the old names.
+- **Silver:** the period join in `silver.dim_periods` fixed: it joins `control.load_periods` on the key and `table_loaded = '82244ENG'`. Before this, once `83085ENG` was loaded, every shared period would have appeared twice.
+- **Infrastructure:** the pipeline rebuilt on a fresh database on a new computer (load figures in [load logic](docs/load-logic.md)).
+- **Control:** `control.type_totals` added: which type is the total, per source table. Silver and gold do not read it yet.
+- **Plan:** "Next up" a/b/c set. Progress on the multi-table work: the period join done, silver and gold repointed; QA still open.
+
+## 2026-11-20
+
+- **Ingest:** loops over a list of CBS tables (`TABLE_IDS`), with bronze names and control rows per table; `83085ENG` (session-day-corrected) added. Before this the ingest was built around one table (`TABLE_ID`, with lookups in `bronze.raw_<dimension>`), so a second table's `Periods` would have overwritten `raw_periods`.
+  - *Decided the same day:* `83085ENG` (the English version, matching `82244ENG`) goes through the same `scripts/ingest.py`, with the same method: facts incremental, lookups reloaded in full, QA on both. The ingest stays in Python: `TABLE_ID` becomes a list `TABLE_IDS` at the top of the script and `main` loops over it; the functions take the table id as a parameter, and bronze table names are built from it (lowercase). Each table gets its own transaction and run log row. Both control tables record the source table in `table_loaded`; in `control.load_periods` it is part of the primary key.
+  - *As built:* both tables were added in one go instead of `82244ENG` first. Behaviour differs from the plan on one point: the plan was that a failed table is logged and makes the run end with an error; as built, a failing table stops the run and is not logged yet.
+  - `control.load_periods` was emptied so both tables got a fresh full load into their new bronze names; `control.load_runs` kept its history (old rows set to `82244ENG`).
+  - Silver, QA and gold still read the old single-table bronze names after this change.
+
+## 2026-11-19
+
+- **Model:** second, independent review of the specification (as a senior data scientist); all points adopted. It tightened the evaluation: scores for the start of a rise, not only per window; no model choice made on data it is then scored on; tests that fit nested models and correlated sectors.
+- **Model:** specification committed before any model runs ([97286d1](https://github.com/Sophie-X/bankruptcies/commit/97286d1)).
+
+## 2026-11-18
+
+- **QA:** `qa.silver_freshness_check` added (reads silver and `control.load_runs`).
+- **QA:** the type total check moved from `analysis` to QA as `qa.silver_total_type` (file `sql/qa/total_type.sql`): it started as a one-off question, but gold drops the total type on the strength of its answer, so it has to keep passing after every load. It first read gold at section level and months; once gold dropped the total, it was pointed at `silver.fact_bankruptcies`. The old `analysis.total_type` was dropped by hand.
+- **QA:** `qa.silver_complete_grid` added: every sector × type series has every month.
+- **Analysis:** the zero profiles and the type total answered the open data questions before modelling (see [findings](docs/findings.md)).
+- **Gold:** decided to keep the two type parts and drop the total.
+- **Gold / model:** decided to keep *SIC unknown*, in gold and in the model.
+- **Model:** question defined. First review against the original intentions, an analyst's needs and academic standards: test period moved to 2022, analysis phase restored, evaluation extended.
+
+## 2026-11-17
+
+- **QA:** `qa.silver_dimension_meaning_drift` added (reads the bronze fact and the silver dimensions). `qa.silver_orphaned_keys` added: the key-matching check (fact keys vs dimensions), reads only silver.
+- **QA:** the null check reads bronze, because the silver fact drops rows with an empty count, so a null check on silver could never fail for the measure.
+- **QA:** the drift check compares with `IS DISTINCT FROM`, so an empty title on either side counts as a change.
+- **QA:** renamed to follow the naming rule (prefix = layer read): `qa.silver_nulls` → `qa.bronze_nulls`, `qa.silver_duplicates` → `qa.silver_duplicate_facts`. `CREATE OR REPLACE` does not remove a view under its old name, so the old two were dropped in the database by hand.
+- **Silver:** `dim_periods` got `period_title` for the drift check, as the last column because of the view rule (columns can only be added at the end).
+- **Check:** whether CBS has announced an SBI 2025 bankruptcies table: none (see [known issues](docs/roadmap.md#known-issues--to-check)).
+
+## 2026-11-13
+
+- **QA** updated for the fact/dimension split: `qa.silver_nulls` and `qa.silver_duplicates` read `silver.fact_bankruptcies`; `qa.silver_row_counts` compares bronze with that fact; `qa.bronze_negative_counts` reads bronze; `qa.silver_sectors_without_level` and `qa.silver_duplicate_dimensions` read the dimensions.
+
+## 2026-11-06
+
+- First ingest run: 301 periods new, 3 provisional, 335,916 rows.
+- First plan for revisions: keep dated snapshots of every download (replaced by the plan to save provisional figures as they arrive; see the [model spec](docs/model-spec.md#design-choices)).
+
+## 2026-11-05
+
+- Project started as a descriptive question: which sectors' bankruptcy trends broke at the same time, and which move together? (See the [model spec](docs/model-spec.md#where-this-came-from).)
+
+## Finished roadmap items
+
+In the order they were done. Items with a date are also listed under that date above.
+
+- [x] Explore CBS metadata and data
+- [x] Load lookups to bronze (SCD Type 1)
+- [x] Incremental fact load with control table
+- [x] First silver view: `bankruptcies_monthly`
+- [x] Silver joins on codes instead of titles
+- [x] Remove the sector-level filter from silver (all levels kept)
+- [x] QA views: nulls, duplicates, row counts
+- [x] Move the ingest from the notebook to `scripts/ingest.py`
+- [x] Run log: `control.load_runs` (one row per run: start, stop, full/incremental, periods loaded, rows written) and the view `control.load_run_durations`, written by `ingest.py` in the same transaction as the facts
+- [x] Publish to public Git repository (pre-gold version)
+- [x] Split silver into fact + dimensions, with the sector level in the sector dimension and the level mapping in `control`
+- [x] Lookups keep integer types (`convert_dtypes`), so `parentid` is `bigint` instead of float
+- [x] Point the QA views at the new silver fact
+- [x] QA on the dimensions: sectors without a level, duplicate keys
+- [x] Silver fact drops impossible values (`bankruptcies >= 0`)
+- [x] Gold: first view, `gold.bankruptcies_monthly_sbi_1` (monthly, SIC sections), on the silver fact and dimensions
+- [x] QA: key-matching check (fact keys vs dimensions), `qa.silver_orphaned_keys`
+- [x] QA: `qa.bronze_negative_counts` reads bronze, so it shows the negatives the silver rule drops
+- [x] QA: drop-reason check for nulls in the measure (`qa.bronze_nulls` reads bronze)
+- [x] QA: rename views to the layer they read (`qa.bronze_nulls`, `qa.silver_duplicate_facts`)
+- [x] QA: code meaning drift check, `qa.silver_dimension_meaning_drift` (titles at load time in bronze vs current dimension titles); `dim_periods` got `period_title` for it
+- [x] QA: freshness check (main guard for the SBI 2025 transition), `qa.silver_freshness_check`
+- [x] QA: type total check moved from `analysis` to `qa` (`qa.silver_total_type`)
+- [x] QA: complete monthly grid, `qa.silver_complete_grid`
+- [x] Before the model: check whether CBS has announced an SBI 2025 bankruptcies table (none as of 2026-11-17)
+- [x] Define the model question (2026-11-18)
+- [x] Review the definition against the original intentions, an analyst's needs and academic standards (2026-11-18): test period moved to 2022, analysis phase restored, evaluation extended
+- [x] Second, independent review of the specification (2026-11-19): all points adopted
+- [x] Commit the specification before running any model (2026-11-19)
+- [x] Ingest: loop over a list of CBS tables (`TABLE_IDS`) in `scripts/ingest.py`, one transaction and run log row per table; add `83085ENG` (2026-11-20)
+- [x] Mapping table `control.type_totals` (2026-11-22)
+- [x] Repoint silver and gold to the new bronze names (2026-11-22)
+- [x] `dim_periods`: period end date and court session days as the Tuesday count (2026-11-29)
+- [x] Rebuild v1 of CBS's session-day correction, proportional rule (2026-12-02): direction confirmed, companies damped more than sole proprietorships, outliers are holiday months
+- [x] `dim_periods` on a generated calendar that runs into the future, `control.public_holidays` (six rules), `holidays`, `session_days_excl_holidays` and `is_published` (2026-12-02)
+- [x] Freshness check: filter `dim_periods` on `is_published` (2026-12-03)
+- [x] Analysis: raw session-day effect, five vs four Tuesdays per type, with robustness per year (`analysis.session_day_effect_*`, 2026-12-03)
+- [x] Analysis: same-month check, each calendar month compared only with itself (`analysis.session_day_effect_by_month`, 2026-12-03)
+- [x] Gold file name got its `.sql` extension (`sql/gold/bankruptcies_monthly.sql`)
