@@ -1,11 +1,19 @@
 CREATE OR REPLACE VIEW analysis.session_day_rebuild_proportional
 AS
 WITH 
+    p AS (
+        SELECT 
+            LEFT(period_key, 4)::INTEGER AS year,
+            COUNT(*) AS nr_of_months
+        FROM analysis.session_day_factor_by_month
+        GROUP BY LEFT(period_key, 4)::INTEGER
+        HAVING COUNT(*) = 12
+    ),
     a AS (
         SELECT
             period_key,
             session_days,
-            LEFT(period_key, 4) AS year,
+            LEFT(period_key, 4)::INTEGER AS year,
             noncorrected_bankruptcies_companies / session_days AS noncorrected_bankruptcies_companies_per_session_day,
             noncorrected_bankruptcies_sole / session_days AS noncorrected_bankruptcies_sole_per_session_day,
             noncorrected_bankruptcies_companies AS noncorrected_bankruptcies_companies_total,
@@ -13,7 +21,7 @@ WITH
             corrected_bankruptcies_companies / noncorrected_bankruptcies_companies AS cbs_correction_factor_companies,
             corrected_bankruptcies_sole / noncorrected_bankruptcies_sole AS cbs_correction_factor_sole
         FROM analysis.session_day_factor_by_month
-        WHERE LEFT(period_key, 4) IS DISTINCT FROM '2026'
+        WHERE LEFT(period_key, 4)::INTEGER IN (SELECT year FROM p)
     ),
     b AS (
         SELECT

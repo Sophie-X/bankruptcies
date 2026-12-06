@@ -20,7 +20,7 @@ Keys + measure only. Source: `bronze.raw_82244eng_facts`.
 **Rule: only rows with `bankruptcies >= 0` are kept.**
 
 - Negative counts are impossible, so they are dropped here and gold does not need its own filter.
-- `>= 0` also drops **nulls** (a comparison with null is never true). Today this changes nothing, because empty values arrive as 0 (see [known issues](roadmap.md#known-issues--to-check)). Once that is fixed and nulls reach bronze, decide whether to keep dropping them or to let them through as "unknown". Dropping a row removes the month from a time series; a null keeps the row and shows it as unknown.
+- `>= 0` also drops **nulls** (a comparison with null is never true). Today this changes nothing: CBS leaves no cell empty, so bronze has no nulls (see [data source](data-source.md)). If nulls ever reach bronze, decide whether to keep dropping them or to let them through as "unknown". Dropping a row removes the month from a time series; a null keeps the row and shows it as unknown.
 - **Zeros are kept on purpose.** A zero is a real observation ("no bankruptcies in this sector this month"). Dropping zeros would inflate averages per month, leave gaps in time series, break year-on-year comparisons and make "months without a bankruptcy" impossible to count. Many zeros are normal at a detailed grain: the data is sparse, not wrong.
 - The rule is watched by QA: the bronze vs silver row count shows how many rows it dropped (see [QA](qa.md)).
 
@@ -53,6 +53,7 @@ The join to `control.load_periods` filters on `table_loaded = '82244ENG'` as wel
 | `holidays` | Tuesdays in the period that are a public holiday under `control.public_holidays`: the date matches a rule, the year is within the rule's first and last year, and a lustrum-only rule only counts in years divisible by 5 |
 | `session_days_excl_holidays` | `session_days − holidays`: the court session days the model uses |
 | `is_published` | true when CBS lists the period (a row in `bronze.raw_82244eng_periods`). Use it wherever "published" is meant: the view also holds future periods that CBS has not published |
+| `period_year` | year of `period_start_date`, as an integer |
 
 **Horizon.** The calendar runs from the earliest CBS start date to the last CBS end date, truncated to the year, + 2 years − 1 day: always 31 December of the following year (now 2027-12-31). Derived, not a fixed date, and always complete years, so the last quarter and year are never cut off. Today that covers the model's three-month window with room to spare.
 
@@ -79,13 +80,12 @@ The join to `control.load_periods` filters on `table_loaded = '82244ENG'` as wel
 
 **Downstream of the generated calendar.** The view also holds unpublished periods up to the horizon, so every view that reads it has to say whether it means published periods.
 - `qa.silver_freshness_check` takes "the latest month CBS lists" from `dim_periods` filtered on `is_published`.
-- Views that start from the facts (gold, `qa.silver_complete_grid`, `qa.silver_orphaned_keys`, the drift check) drop unpublished periods through their joins; confirm gold still returns 8,988 rows. `qa.silver_duplicate_dimensions` is unaffected. The ingest does not read `dim_periods`.
-- The repo's `sql/gold/bankruptcies_monthly.sql` and `sql/qa/complete_grid.sql` still select `period_date`, the column's earlier name; check they match what runs in the database (see [roadmap](roadmap.md)).
+- Views that start from the facts (gold, `qa.silver_complete_grid`, `qa.silver_orphaned_keys`, the drift check) drop unpublished periods through their joins; gold returns 8,988 rows. `qa.silver_duplicate_dimensions` is unaffected. The ingest does not read `dim_periods`.
 - New QA check (to build): every period CBS publishes exists in `dim_periods` (catches keys that don't match CBS's format, or a period type that isn't generated).
 
 **Changing a view's columns.** `CREATE OR REPLACE VIEW` can only **add** columns **at the end**. Existing columns must keep their name, type and position; inserting a column in the middle is read as renaming the column that was there, and PostgreSQL refuses (*cannot change name of view column*). Renaming, retyping or removing a column needs `DROP VIEW … CASCADE`, which also drops every view built on it (gold, QA), so those files have to be run again in dependency order. See the rebuild script in the [roadmap](roadmap.md#roadmap). A rename such as `period_date` → `period_start_date` is such a change: every view that reads the old name (gold, QA, analysis) has to be updated and rerun.
 
-Backlog: derived date attributes from `period_start_date` (year, quarter number, month number, a sortable label such as `2025-03`, latest-period flag), so gold and the model don't each derive them. First needed: `year` and `month_of_year`, which the `analysis.session_day_effect_*` views now derive themselves. Coverage: the calendar starts at the first `82244ENG` period (2009), so `83085ENG` periods before 2009 have no row; starting it from the earliest period across both tables would close that. Status: `is_provisional` comes from `82244ENG` only, while `83085ENG` keeps the whole current year provisional; per-table status may belong with each table's facts. Also check whether gold needs both `period_status` and `is_provisional`, since one is derived from the other.
+Backlog: derived date attributes from `period_start_date` (quarter number, month number, a sortable label such as `2025-03`, latest-period flag), so gold and the model don't each derive them. Next needed: `month_of_year`, which the `analysis.session_day_effect_*` views derive themselves from the key text. `analysis.session_day_effect_monthly` reads `period_year`; the rebuild views (`analysis.session_day_rebuild_*`, the 2017 check) still take the year from the key text and can read it too. Coverage: the calendar starts at the first `82244ENG` period (2009), so `83085ENG` periods before 2009 have no row; starting it from the earliest period across both tables would close that. Status: `is_provisional` comes from `82244ENG` only, while `83085ENG` keeps the whole current year provisional; per-table status may belong with each table's facts. Also check whether gold needs both `period_status` and `is_provisional`, since one is derived from the other.
 
 ## `silver.dim_sectors`
 

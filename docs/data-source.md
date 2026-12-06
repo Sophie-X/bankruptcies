@@ -10,6 +10,8 @@ Provider: CBS StatLine (OData API, through the `cbsodata` package). The ingest l
 | Dimensions | `TypeOfBankruptcy` (3), `SectorBranchesSIC2008` (372), `Periods` (302: months, quarters, years from 2009), plus `CategoryGroups` (116) for the sector hierarchy | `TypeOfBankruptcy` (4, a different list: it also covers natural persons), `Periods` (778, back to 1981). No sector dimension; `CategoryGroups` comes back empty |
 | Size | 337,032 fact rows (2026-11-20; 335,916 on 2026-11-06), of which 237,708 monthly on 2026-11-06 | 3,112 fact rows (2026-11-20) |
 
+**Empty cells and zeros (`82244ENG`).** The table's metadata (`DataProperties`) gives `Default: Missing` for the measure, so a cell CBS leaves empty arrives as empty (null), not as 0. The ingest keeps it that way: the facts go from `cbsodata.get_data` to `to_sql` without `fillna` or a type conversion. Checked 2026-12-06: no nulls in `bronze.raw_82244eng_facts` (337,032 rows), so CBS left no cell empty. A 0 is a real zero: 206,024 rows (61%), mostly at the 2- and 3-digit levels (see [findings](findings.md#where-are-the-zeros)).
+
 Each period has a `Status` in the metadata: `Definitief` (final) or provisional. This status drives the incremental load (see [load logic](load-logic.md)).
 
 CBS publishes 17 periods per year: 12 months, 4 quarters and 1 year. That is why 237,708 of the 335,916 rows (≈ 12/17) of `82244ENG` were monthly on 2026-11-06.

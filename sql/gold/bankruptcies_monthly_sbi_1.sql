@@ -10,9 +10,13 @@ SELECT
     s.level_name                                                            AS level_name,
     b.period_key                                                            AS period_key,
     p.period_type                                                           AS period_type,
-    p.period_date                                                           AS period_date,
+    p.period_start_date                                                     AS period_start_date,
+    p.period_end_date                                                       AS period_end_date,
+    p.period_year                                                           AS period_year,
     p.period_status                                                         AS period_status,
     p.is_provisional                                                        AS is_provisional,
+    p.session_days                                                          AS session_days,
+    p.session_days_excl_holidays                                            AS session_days_excl_holidays,
     b.bankruptcies                                                          AS bankruptcies
 FROM silver.fact_bankruptcies b
 INNER JOIN silver.dim_periods p

@@ -8,7 +8,7 @@ WITH
             b.type_key,
             b.period_key,
             p.period_type,
-            p.period_date
+            p.period_start_date
             from silver.fact_bankruptcies b
             INNER JOIN silver.dim_periods p
             ON b.period_key = p.period_key
@@ -16,16 +16,16 @@ WITH
     ),
 	minmax AS (
         SELECT
-            MIN(monthly.period_date) AS min_period_date,
-            MAX(monthly.period_date) AS max_period_date,
-            (extract(year from MAX(monthly.period_date)) * 12 + extract(month from MAX(monthly.period_date))) - (extract(year from MIN(monthly.period_date)) * 12 + extract(month from MIN(monthly.period_date))) + 1 AS total_time_span
+            MIN(monthly.period_start_date) AS min_period_date,
+            MAX(monthly.period_start_date) AS max_period_date,
+            (extract(year from MAX(monthly.period_start_date)) * 12 + extract(month from MAX(monthly.period_start_date))) - (extract(year from MIN(monthly.period_start_date)) * 12 + extract(month from MIN(monthly.period_start_date))) + 1 AS total_time_span
             from monthly
         )
 SELECT
     monthly.sector_key,
     monthly.type_key,
-    MIN(monthly.period_date) AS min_period_date,
-    MAX(monthly.period_date) AS max_period_date,
+    MIN(monthly.period_start_date) AS min_period_start_date,
+    MAX(monthly.period_start_date) AS max_period_start_date,
     COUNT(DISTINCT monthly.period_key) AS months_present,
     minmax.total_time_span
 FROM minmax, monthly

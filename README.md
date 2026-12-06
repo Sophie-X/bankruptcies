@@ -18,7 +18,7 @@ Courts pronounce bankruptcies mostly on Tuesdays. A month with five Tuesdays has
 **Model**
 Specified and reviewed twice before any model ran, and committed first ([commit 97286d1](https://github.com/Sophie-X/bankruptcies/commit/97286d1)), so the history shows the design came before the results: a pooled negative binomial count model across all sectors, tested on held-out data from 2022 against naive baselines. [Specification](docs/model-spec.md).
 
-**Status:** ingest and silver are live. The QA and gold files are being brought in line with the latest silver changes: four QA files still read the old bronze table name, and the gold view and the complete-grid check still select a renamed column. Next: those fixes, the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
+**Status:** ingest, silver and gold are live. Three QA files still read the old bronze table name. Next: those fixes, the session-day rebuild (v3), the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
 
 ## Architecture
 
@@ -85,7 +85,7 @@ Each check returns only failing rows, so an empty result means it passed. Full t
 | `qa.silver_complete_grid` | Monthly series with a missing month |
 | `qa.silver_freshness_check` | Whether loads still run and the data keeps up with CBS |
 
-Repo status: `nulls`, `negative_counts`, `row_counts` and `dimension_meaning_drift` still read the old bronze table name, `complete_grid` still selects `period_date`, and the type total check's query is in `sql/analysis/`. See the [roadmap](docs/roadmap.md).
+Repo status: `negative_counts`, `row_counts` and `dimension_meaning_drift` still read the old bronze table name, and the type total check's query is in `sql/analysis/`. See the [roadmap](docs/roadmap.md).
 
 ## Setup
 
@@ -135,19 +135,20 @@ You need Git, Python 3 and PostgreSQL. Notes for when a step goes wrong (Postgre
 5. **Run the ingest**: `python scripts/ingest.py`.
 
 6. **Create the silver views** from `sql/silver/`. Silver reads `bronze.raw_82244eng_*` and joins `control.load_periods` on `table_loaded = '82244ENG'` as well as `period_key`: other source tables share the same period keys, so a join on `period_key` alone would return each period once per table. Then the QA views from `sql/qa/` and the gold view from `sql/gold/`.
-   > **Not everything runs on a fresh database yet.** Four QA views read the old bronze name `bronze.raw_bankruptcies`, and `sql/gold/bankruptcies_monthly.sql` and `sql/qa/complete_grid.sql` select `period_date`, now `period_start_date`. They fail until they are updated (see the [roadmap](docs/roadmap.md)).
+   > **Not everything runs on a fresh database yet.** Three QA views read the old bronze name `bronze.raw_bankruptcies`. They fail until they are updated (see the [roadmap](docs/roadmap.md)).
 
 7. **Optional: the analysis views** from `sql/analysis/` (see [findings](docs/findings.md)). Some read other analysis views, so run them in this order:
    - `zero_profile_per_sector_type` → `zero_profile_per_sector_level`
-   - `session_day_factor_by_month` → `session_day_factor_by_year`, and `session_day_correction_rebuild_proportional` → `session_day_correction_rebuild_proportional_summary`
+   - `session_day_factor_by_month` → `session_day_factor_by_year`, `session_day_correction_rebuild_proportional` → `session_day_correction_rebuild_proportional_summary`, and `session_day_rebuild_holidays` → `session_day_rebuild_holidays_summary`
+   - `session_day_rebuild_2017_monthly_check` (reads `session_day_factor_by_month`; the check on 2017 sole proprietorships)
    - `session_day_effect_monthly` → `session_day_effect_by_year`, `session_day_effect_by_month`
 
    The other files (`session_day_effect_summary`, the two `total_type_*_check` files) read silver or bronze directly.
 
 ## Next steps
 
-1. Bring the repo files in line with silver: repoint four QA views to the per-table bronze names, update gold and the complete-grid check to `period_start_date`, and add a check that every CBS period exists in `dim_periods`.
-2. Finish the session-day rebuild: v2 on holidays, v3 with damping per type, each scored against a decision rule set before the results.
+1. Bring the repo files in line with silver: repoint three QA views to the per-table bronze names, and add a check that every CBS period exists in `dim_periods`.
+2. Finish the session-day rebuild: v3 with effective session days (Tuesdays plus a small weight for the other working days, derived from the uncorrected data), each version scored against a decision rule set before the results. Then stop: what a calendar rule cannot explain is recorded as its limit.
 3. Seasonality check, model settings in `control`, event thresholds and baselines on 2009–2021.
 4. Gold feature view and model v1: the count model and a logistic comparator, walk-forward over development.
 

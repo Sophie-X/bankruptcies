@@ -35,7 +35,7 @@ bankruptcies/
 │   │   ├── dim_sectors.sql              # silver.dim_sectors
 │   │   └── dim_typesofbankruptcies.sql  # silver.dim_typesofbankruptcies
 │   ├── gold/
-│   │   └── bankruptcies_monthly.sql  # gold.bankruptcies_monthly_sbi_1
+│   │   └── bankruptcies_monthly_sbi_1.sql  # gold.bankruptcies_monthly_sbi_1
 │   ├── qa/
 │   │   ├── nulls.sql              # qa.bronze_nulls
 │   │   ├── duplicate_facts.sql    # qa.silver_duplicate_facts
@@ -56,6 +56,9 @@ bankruptcies/
 │       ├── session_day_factor_by_year.sql     # analysis.session_day_factor_by_year
 │       ├── session_day_correction_rebuild_proportional.sql          # analysis.session_day_rebuild_proportional (rebuild v1)
 │       ├── session_day_correction_rebuild_proportional_summary.sql  # analysis.session_day_rebuild_proportional_summary
+│       ├── session_day_rebuild_holidays.sql          # analysis.session_day_rebuild_holidays (rebuild v2, holidays excluded)
+│       ├── session_day_rebuild_holidays_summary.sql  # analysis.session_day_rebuild_holidays_summary
+│       ├── session_day_rebuild_2017_monthly_check.sql  # analysis.session_day_rebuild_2017_monthly_check (2017 sole proprietorships vs 2016 and 2018)
 │       ├── session_day_effect_monthly.sql     # analysis.session_day_effect_monthly (each month vs its year's average month)
 │       ├── session_day_effect_summary.sql     # analysis.session_day_effect_summary (five vs four Tuesdays, per type)
 │       ├── session_day_effect_by_year.sql     # analysis.session_day_effect_by_year (robustness per year)

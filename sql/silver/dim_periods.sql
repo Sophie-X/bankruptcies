@@ -111,16 +111,17 @@ WITH
         FROM jj
     )
 SELECT
-    sped.period_key                              AS period_key,                                                              
-    sped.period_type                             AS period_type,                                                          
-    sped.period_start_date                       AS period_start_date,
-    sped.period_end_date::date                  AS period_end_date,
-    ped.period_status                               AS period_status,
-        COALESCE(ped.is_provisional, true)             AS is_provisional,
-    ped.period_title                                AS period_title,
-    sped.nr_of_tuesdays                          AS session_days,
-    sped.nr_of_holidays                          AS holidays,
-    sped.nr_of_tuesdays - sped.nr_of_holidays    AS session_days_excl_holidays,
-    COALESCE(ped.period_key IS NOT NULL, true)   AS is_published
+    sped.period_key                                     AS period_key,                                                              
+    sped.period_type                                    AS period_type,                                                          
+    sped.period_start_date                              AS period_start_date,
+    sped.period_end_date::date                          AS period_end_date,
+    ped.period_status                                   AS period_status,
+        COALESCE(ped.is_provisional, true)              AS is_provisional,
+    ped.period_title                                    AS period_title,
+    sped.nr_of_tuesdays                                 AS session_days,
+    sped.nr_of_holidays                                 AS holidays,
+    sped.nr_of_tuesdays - sped.nr_of_holidays           AS session_days_excl_holidays,
+    ped.period_key IS NOT NULL                          AS is_published,
+    EXTRACT(YEAR FROM sped.period_start_date)::INTEGER  AS period_year
 FROM sped
 LEFT JOIN ped on sped.period_key = ped.period_key;
