@@ -12,10 +12,10 @@ WITH
     a AS (
         SELECT
             period_key,
-            session_days,
+            tuesdays,
             LEFT(period_key, 4)::INTEGER AS year,
-            noncorrected_bankruptcies_companies / session_days AS noncorrected_bankruptcies_companies_per_session_day,
-            noncorrected_bankruptcies_sole / session_days AS noncorrected_bankruptcies_sole_per_session_day,
+            noncorrected_bankruptcies_companies / tuesdays AS noncorrected_bankruptcies_companies_per_session_day,
+            noncorrected_bankruptcies_sole / tuesdays AS noncorrected_bankruptcies_sole_per_session_day,
             noncorrected_bankruptcies_companies AS noncorrected_bankruptcies_companies_total,
             noncorrected_bankruptcies_sole AS noncorrected_bankruptcies_sole_total,
             corrected_bankruptcies_companies / noncorrected_bankruptcies_companies AS cbs_correction_factor_companies,
@@ -26,7 +26,7 @@ WITH
     b AS (
         SELECT
             period_key,
-            session_days,
+            tuesdays,
             year,
             cbs_correction_factor_companies,
             cbs_correction_factor_sole,
@@ -39,7 +39,7 @@ WITH
     c AS (
         SELECT
             period_key,
-            session_days,
+            tuesdays,
             year,
             cbs_correction_factor_companies,
             cbs_correction_factor_sole,
@@ -50,23 +50,18 @@ WITH
     d AS (
         SELECT 
             period_key,
-            session_days,
+            tuesdays,
             year,
             cbs_correction_factor_companies,
-            standard_session_days_companies / session_days AS calculated_correction_factor_companies,
+            standard_session_days_companies / tuesdays AS calculated_correction_factor_companies,
             cbs_correction_factor_sole,
-            standard_session_days_sole / session_days AS calculated_correction_factor_sole
+            standard_session_days_sole / tuesdays AS calculated_correction_factor_sole
         FROM c
-    ),
-    e AS (
-        SELECT  
-            period_key,
-            session_days,
-            year,
-            cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
-            cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
-        FROM d
     )
-    SELECT
-    * 
-    FROM e
+SELECT  
+    period_key,
+    tuesdays,
+    year,
+    cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
+    cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
+FROM d

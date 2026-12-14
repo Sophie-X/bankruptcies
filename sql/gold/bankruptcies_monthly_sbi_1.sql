@@ -15,8 +15,10 @@ SELECT
     p.period_year                                                           AS period_year,
     p.period_status                                                         AS period_status,
     p.is_provisional                                                        AS is_provisional,
-    p.session_days                                                          AS session_days,
-    p.session_days_excl_holidays                                            AS session_days_excl_holidays,
+    p.tuesdays                                                              AS tuesdays,
+    p.wednesdays                                                            AS wednesdays,
+    p.tuesday_holidays                                                      AS tuesday_holidays,
+    p.wednesday_holidays                                                    AS wednesday_holidays,
     b.bankruptcies                                                          AS bankruptcies
 FROM silver.fact_bankruptcies b
 INNER JOIN silver.dim_periods p
@@ -25,4 +27,4 @@ INNER JOIN silver.dim_typesofbankruptcies t
 ON t.type_key = b.type_key
 INNER JOIN silver.dim_sectors s
 ON s.sector_key = b.sector_key
-WHERE p.period_type = 'MM' AND s.level_name = 'sbi_1' AND t.type_key <> 'A047596';
+WHERE p.period_type = 'MM' AND s.level_name = 'sbi_1' AND t.is_total IS NOT TRUE;

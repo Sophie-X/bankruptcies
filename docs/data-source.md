@@ -4,7 +4,7 @@ Provider: CBS StatLine (OData API, through the `cbsodata` package). The ingest l
 
 | | `82244ENG` | `83085ENG` |
 |---|---|---|
-| Content | bankruptcies by type of bankruptcy, sector/branch (SIC 2008) and period | bankruptcies corrected for the number of court session days, national level only |
+| Content | bankruptcies by type of bankruptcy, sector/branch (SIC 2008) and period | bankruptcies corrected for the number of court session days, national level only (CBS's method: [findings](findings.md#cbss-correction-method)) |
 | Role | the model target | the session-day analysis (see [findings](findings.md#court-session-days)) and, later, the national long history |
 | Measure | `PronouncedBankruptcies_1`: number of pronounced bankruptcies | `BankruptciesSessionDayCorrected_1` |
 | Dimensions | `TypeOfBankruptcy` (3), `SectorBranchesSIC2008` (372), `Periods` (302: months, quarters, years from 2009), plus `CategoryGroups` (116) for the sector hierarchy | `TypeOfBankruptcy` (4, a different list: it also covers natural persons), `Periods` (778, back to 1981). No sector dimension; `CategoryGroups` comes back empty |

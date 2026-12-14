@@ -10,15 +10,18 @@ I write all the code myself; an AI assistant maintains the documentation.
 - **Incremental load** from the CBS OData API: final periods load once, only new and provisional periods reload, tracked in control tables, one transaction per table.
 - **Medallion layers:** bronze (raw) → silver (star schema: one fact, three dimensions) → gold (analysis-ready views).
 - **QA views after every load.** Every rule that drops or changes rows has a check that counts what it affected, so nothing is removed silently. Checks cover reconciliation with bronze, duplicates, unmatched keys, code meaning drift, complete monthly series and freshness.
-- **A calendar-generated period dimension** with court session days and public holidays stored as rules, not hardcoded dates.
+- **A calendar-generated period dimension** with weekday counts (Tuesdays, Wednesdays and the holidays on them) and public holidays stored as rules, not hardcoded dates. Which days count as court session days is a rule decided downstream, not in the calendar.
 
 **First finding**
-Courts pronounce bankruptcies mostly on Tuesdays. A month with five Tuesdays has about 17–18% more bankruptcies than a four-Tuesday month in the same year (national figures 2009–2025; 17 of 17 years for companies, 15 of 17 for sole proprietorships), so the model measures bankruptcies per court session day. [Details](docs/findings.md#the-five-tuesday-effect).
+Courts pronounce bankruptcies mostly on Tuesdays (CBS counts Tuesdays and Wednesdays as session days in its own correction, [confirmed by CBS](docs/findings.md#cbss-correction-method)). A month with five Tuesdays has about 17–18% more bankruptcies than a four-Tuesday month in the same year (national figures 2009–2025; 17 of 17 years for companies, 15 of 17 for sole proprietorships), so the model measures bankruptcies per court session day. [Details](docs/findings.md#the-five-tuesday-effect).
+
+**CBS's own correction**
+CBS publishes the same national figures corrected for court session days, but its method description gave no formula. Asked on 29 November, CBS answered on 9 December: session days are approximated by the Tuesdays and Wednesdays in a month, minus public holidays; only the bankruptcies on those days are scaled to a fixed multi-year average; a correction at year end makes the months add up to the annual total again; each type is corrected separately. CBS adds that the method gives different results on sector figures, because sectors can have different shares of bankruptcies on Tuesdays and Wednesdays, and that a revised method is expected in 2027. The next rebuild (v3) tests that stated rule against CBS's corrected figures, scored on a decision rule set before any results. [Details](docs/findings.md#cbss-correction-method).
 
 **Model**
 Specified and reviewed twice before any model ran, and committed first ([commit 97286d1](https://github.com/Sophie-X/bankruptcies/commit/97286d1)), so the history shows the design came before the results: a pooled negative binomial count model across all sectors, tested on held-out data from 2022 against naive baselines. [Specification](docs/model-spec.md).
 
-**Status:** ingest, silver and gold are live. Three QA files still read the old bronze table name. Next: those fixes, the session-day rebuild (v3), the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
+**Status:** ingest, silver and gold are live. `dim_periods` holds weekday counts (Tuesdays, Wednesdays and their holidays), and the session-day analysis views read them, each rebuild version defining its own session days. Three QA files still read the old bronze table name. Next: those QA fixes, the session-day rebuild (v3: CBS's stated rule), the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
 
 ## Architecture
 
@@ -130,7 +133,7 @@ You need Git, Python 3 and PostgreSQL. Notes for when a step goes wrong (Postgre
    3. `load_run_durations.sql`: view on `control.load_runs`
    4. `sector_levels.sql`: the sector-level mapping (needed by `silver.dim_sectors`, not by the ingest)
    5. `public_holidays.sql`: the public holiday rules (needed by `silver.dim_periods`, not by the ingest)
-   6. `type_totals.sql`: which bankruptcy type is the total, per source table (not read by silver or gold yet)
+   6. `type_totals.sql`: which bankruptcy type is the total, per source table (needed by `silver.dim_typesofbankruptcies`)
 
 5. **Run the ingest**: `python scripts/ingest.py`.
 
@@ -139,7 +142,7 @@ You need Git, Python 3 and PostgreSQL. Notes for when a step goes wrong (Postgre
 
 7. **Optional: the analysis views** from `sql/analysis/` (see [findings](docs/findings.md)). Some read other analysis views, so run them in this order:
    - `zero_profile_per_sector_type` → `zero_profile_per_sector_level`
-   - `session_day_factor_by_month` → `session_day_factor_by_year`, `session_day_correction_rebuild_proportional` → `session_day_correction_rebuild_proportional_summary`, and `session_day_rebuild_holidays` → `session_day_rebuild_holidays_summary`
+   - `session_day_factor_by_month` → `session_day_factor_by_year`, `session_day_rebuild_proportional` → `session_day_rebuild_proportional_summary`, and `session_day_rebuild_holidays` → `session_day_rebuild_holidays_summary`
    - `session_day_rebuild_2017_monthly_check` (reads `session_day_factor_by_month`; the check on 2017 sole proprietorships)
    - `session_day_effect_monthly` → `session_day_effect_by_year`, `session_day_effect_by_month`
 
@@ -148,7 +151,7 @@ You need Git, Python 3 and PostgreSQL. Notes for when a step goes wrong (Postgre
 ## Next steps
 
 1. Bring the repo files in line with silver: repoint three QA views to the per-table bronze names, and add a check that every CBS period exists in `dim_periods`.
-2. Finish the session-day rebuild: v3 with effective session days (Tuesdays plus a small weight for the other working days, derived from the uncorrected data), each version scored against a decision rule set before the results. Then stop: what a calendar rule cannot explain is recorded as its limit.
+2. Rebuild v3: CBS's stated rule (Tuesdays + Wednesdays minus holidays, rescaled to the annual total), first as stated (v3a), then with an estimated Tuesday/Wednesday share per type only if v3a fails (v3b). Score every version (v1, v2, v3) against the decision rule set before the results. Only if v3 fails: v4 with effective session days. Then stop: what a calendar rule cannot explain is recorded as its limit.
 3. Seasonality check, model settings in `control`, event thresholds and baselines on 2009–2021.
 4. Gold feature view and model v1: the count model and a logistic comparator, walk-forward over development.
 
@@ -164,7 +167,7 @@ Full list: [docs/roadmap.md](docs/roadmap.md).
 | [docs/silver.md](docs/silver.md) | Fact and dimensions, the generated calendar, sector levels, type mapping |
 | [docs/gold.md](docs/gold.md) | The gold view and its scope choices |
 | [docs/qa.md](docs/qa.md) | All QA checks, their design choices and planned checks |
-| [docs/findings.md](docs/findings.md) | Analysis results: zeros, type totals, the five-Tuesday effect, CBS's correction |
+| [docs/findings.md](docs/findings.md) | Analysis results: zeros, type totals, the five-Tuesday effect, CBS's correction method (as confirmed by CBS) |
 | [docs/model-spec.md](docs/model-spec.md) | The early warning model specification, committed before any model ran |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open roadmap items, known issues |
 | [docs/setup.md](docs/setup.md) | Setup notes and troubleshooting |

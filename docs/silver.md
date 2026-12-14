@@ -33,8 +33,8 @@ Period type, dates, session days and status live in `dim_periods`, so they are d
 One row per period, **generated from the calendar**: every month, quarter and year from the first CBS period up to 31 December of the year after the last CBS month. CBS's title and status are attached afterwards with a LEFT JOIN, so periods CBS has not published (yet) keep their row. One period dimension, not a second calendar next to it. Built in steps (CTEs):
 
 1. `p`, `pt`, `ped`: the CBS periods (`bronze.raw_82244eng_periods`) with status from `control.load_periods` (trimmed key, `table_loaded = '82244ENG'`) and start/end dates. Used for the CBS attributes and for the bounds of the calendar.
-2. `g`: one row per day (`generate_series`), LEFT JOIN `control.public_holidays`, with a count of Tuesdays and of Tuesday holidays per day. The holiday rules live here, once.
-3. `s`, `kw`, `jj`: months, quarters and years, each grouped from the days in `g` (`DATE_TRUNC` / `EXTRACT`), with the two counts summed. Because all three count the same days, a quarter always equals the sum of its months.
+2. `g`: one row per day (`generate_series`), LEFT JOIN `control.public_holidays`, with a count of Tuesdays, Wednesdays, Tuesday holidays and Wednesday holidays per day. The holiday rules live here, once.
+3. `s`, `kw`, `jj`: months, quarters and years, each grouped from the days in `g` (`DATE_TRUNC` / `EXTRACT`), with the four counts summed. Because all three count the same days, a quarter always equals the sum of its months.
 4. `sped`: the three stacked with `UNION ALL` (the spine).
 5. Final select: spine LEFT JOIN `ped` on the key.
 
@@ -49,11 +49,14 @@ The join to `control.load_periods` filters on `table_loaded = '82244ENG'` as wel
 | `period_status` | status from `control.load_periods`; NULL for periods CBS has not published |
 | `is_provisional` | `period_status <> 'Definitief'`; true when there is no status, so every future period is provisional |
 | `period_title` | the current CBS title, used by the drift check; NULL for periods CBS has not published |
-| `session_days` | number of Tuesdays in the period, every period type. Counts all Tuesdays, so `analysis.session_day_rebuild_proportional` stays reproducible |
-| `holidays` | Tuesdays in the period that are a public holiday under `control.public_holidays`: the date matches a rule, the year is within the rule's first and last year, and a lustrum-only rule only counts in years divisible by 5 |
-| `session_days_excl_holidays` | `session_days − holidays`: the court session days the model uses |
-| `is_published` | true when CBS lists the period (a row in `bronze.raw_82244eng_periods`). Use it wherever "published" is meant: the view also holds future periods that CBS has not published |
+| `tuesdays` | number of Tuesdays in the period, every period type, holidays included |
+| `wednesdays` | number of Wednesdays in the period, holidays included |
+| `tuesday_holidays` | Tuesdays in the period that are a public holiday under `control.public_holidays`: the date matches a rule, the year is within the rule's first and last year, and a lustrum-only rule only counts in years divisible by 5 |
+| `wednesday_holidays` | the same for Wednesdays |
+| `is_published` | true when CBS lists the period (a row in `bronze.raw_82244eng_periods`, so `ped.period_key` is not NULL after the LEFT JOIN). Use it wherever "published" is meant: the view also holds future periods that CBS has not published |
 | `period_year` | year of `period_start_date`, as an integer |
+
+**Weekday counts, not session days.** Silver holds calendar facts only: one count per weekday, and the holidays on it. Which days count as court session days is a rule (CBS uses Tuesdays and Wednesdays, see [findings](findings.md#cbss-correction-method); the five-Tuesday effect uses Tuesdays), so it is derived downstream, in `analysis` now and in gold once the rebuild has picked one. With every Tuesday counted, `analysis.session_day_rebuild_proportional` stays reproducible.
 
 **Horizon.** The calendar runs from the earliest CBS start date to the last CBS end date, truncated to the year, + 2 years − 1 day: always 31 December of the following year (now 2027-12-31). Derived, not a fixed date, and always complete years, so the last quarter and year are never cut off. Today that covers the model's three-month window with room to spare.
 
@@ -77,6 +80,10 @@ The join to `control.load_periods` filters on `table_loaded = '82244ENG'` as wel
 - Tuesday holidays in exactly the ten months of 2009–2025 (2012 Dec, 2013 Jan, 2013 Apr, 2015 May, 2017 Dec, 2018 Dec, 2019 Jan, 2020 May, 2021 Apr, 2023 Dec), plus 2027 Apr (King's Day: 4 Tuesdays, 3 session days). 2015 and 2020 count Liberation Day (lustrum); 2026 May does not, although 5 May 2026 is a Tuesday. Years: 2013 has 53 Tuesdays and 51 session days.
 - Months have 4 or 5 Tuesdays, most quarters 13 (2014 Q1 = 12, 2014 Q3 = 14), years 52, or 53 in 2013, 2019 and 2024, as before. Next future holiday months: 2028 Dec (Boxing Day), 2029 Dec (Christmas), 2030 Jan (New Year's Day).
 - *To confirm:* title and status of the published periods identical to the previous version of the view.
+
+**Checked 2026-12-11 (weekday counts):** all 323 rows exported and compared in Python with an independent calendar calculation using the same six rules: `tuesdays`, `wednesdays`, `tuesday_holidays` and `wednesday_holidays` equal in every row, every quarter equals the sum of its months, no duplicate keys.
+- Wednesday holidays on 11 dates in 2009–2027: 2010-05-05 (Liberation Day, lustrum), 2012-12-26, 2013-12-25, 2014-01-01, 2016-04-27, 2018-12-26, 2019-12-25, 2020-01-01, 2022-04-27, 2024-12-25, 2025-01-01. None in 2026 or 2027.
+- Tuesdays + Wednesdays minus their holidays: 6 to 10 per month. The minimum is 6, not 8, in Decembers where Christmas and Boxing Day both fall on a Tuesday or Wednesday (2012 and 2018: 8 − 2).
 
 **Downstream of the generated calendar.** The view also holds unpublished periods up to the horizon, so every view that reads it has to say whether it means published periods.
 - `qa.silver_freshness_check` takes "the latest month CBS lists" from `dim_periods` filtered on `is_published`.
@@ -104,7 +111,11 @@ Joins: sector → **LEFT JOIN** `bronze.raw_82244eng_categorygroups` on its grou
 
 ## `silver.dim_typesofbankruptcies`
 
-One row per type. Source: `bronze.raw_82244eng_typeofbankruptcy`. Columns: `type_key` (trimmed `key`), `type_title`, `type_description`.
+One row per type. Source: `bronze.raw_82244eng_typeofbankruptcy`. Columns: `type_key` (trimmed `key`), `type_title`, `type_description`, `is_total`.
+
+`is_total` comes from `control.type_totals` (see [below](#type-mapping-controltype_totals)): **LEFT JOIN** on the trimmed key **and** `table_loaded = '82244ENG'`, both in the `ON`.
+- **The table filter is needed.** The parts `A028820` and `A047597` are mapped for both source tables; a join on the key alone returns them twice, and gold doubles to 17,976 rows. Same reason as the `load_periods` join in `dim_periods`.
+- **In the `ON`, not a `WHERE`.** A type without a mapping keeps its row, with `is_total` NULL: unknown, not "a part". Gold keeps such a type (`is_total IS NOT TRUE`), so it stays visible; a QA check for unmapped types is planned (see the [roadmap](roadmap.md)).
 
 ## Why fact + dimensions
 
@@ -160,4 +171,4 @@ Primary key: (`type_key`, `table_loaded`). The parts share codes across tables (
 - **Why a hand-made mapping.** CBS metadata has no field that marks the total: `CategoryGroupID` is empty for every type in both tables. Only the title says "Total", and the project does not match on titles. So the codes are written down once, here, and the views read the meaning instead of the code.
 - **Every type gets a row, true or false.** A type without a row is therefore unknown, not "a part". A new CBS type shows up as unmapped instead of being counted silently (see the planned QA check in the [roadmap](roadmap.md)).
 - **Rows written by hand, not generated** with `INSERT ... SELECT` from the bronze type tables. A generated insert would add every new CBS type automatically as `false`, which removes exactly that signal.
-- **Status:** both totals are confirmed with data: `A047596` for `82244ENG` (2026-11-18) and `T001243` for `83085ENG` (2026-11-26, within rounding). See [findings](findings.md#which-type-is-the-total). Silver and gold do not read the table yet.
+- **Status:** both totals are confirmed with data: `A047596` for `82244ENG` (2026-11-18) and `T001243` for `83085ENG` (2026-11-26, within rounding). See [findings](findings.md#which-type-is-the-total). `silver.dim_typesofbankruptcies` reads it for `82244ENG`; nothing reads the `83085ENG` rows yet.

@@ -2,6 +2,24 @@
 
 How the project got to its current state, newest first. The [docs](docs/) describe the current state; results and their dates are in [findings](docs/findings.md).
 
+## 2026-12-14
+
+- **Repo:** `CLAUDE.md` rule added: assistants save nothing in this folder except the documentation files; everything else goes to Notion. A stray `Claude outputs/` folder (test prompts for a blog headline, never committed) removed.
+- **Docs:** [findings](docs/findings.md) and the [roadmap](docs/roadmap.md) brought in line with the weekday counts: references to `session_days` and `session_days_excl_holidays` replaced by `tuesdays`, `tuesday_holidays` and `tuesdays_excl_holidays`.
+
+## 2026-12-11
+
+- **Analysis:** the session-day views rebuilt on the weekday counts (option B): `session_day_factor_by_month` outputs `tuesdays`, `wednesdays`, `tuesday_holidays`, `wednesday_holidays`; v1 divides by `tuesdays`, v2 and the 2017 check by `tuesdays − tuesday_holidays`; the effect views filter on `tuesday_holidays = 0` and group on `tuesdays` (column names `_4_tuesdays` / `_5_tuesdays`). Confirmed: v1 and v2 summaries unchanged against [findings](docs/findings.md#rebuilding-cbss-correction) (34 and 41 rows); `qa.silver_freshness_check` returns `OK`. Closes the weekday-counts step of the "Now" list.
+- **Checked:** `silver.dim_periods` weekday counts against an independent calendar calculation, all 323 rows equal; 6 to 10 Tuesdays + Wednesdays minus holidays per month; the 11 expected Wednesday holidays. See [silver](docs/silver.md#silverdim_periods).
+- **Repo:** v1 rebuild files renamed after their views: `session_day_rebuild_proportional.sql` and `_summary.sql` (were `session_day_correction_rebuild_proportional*.sql`). Resolves the known issue on the v1 file names.
+- **Plan:** `analysis.session_day_factor_by_month` will output the four weekday counts, and each rebuild version defines its own session days (option B in the [roadmap](docs/roadmap.md)), not one shared `session_days` column. Same principle as silver: calendar facts upstream, the session-day rule next to the version that uses it.
+- **Silver:** `silver.dim_periods` has weekday counts: `tuesdays`, `wednesdays`, `tuesday_holidays`, `wednesday_holidays`, replacing `session_days`, `holidays` and `session_days_excl_holidays`. Which days count as session days moves downstream. A rename, so the view was dropped with `CASCADE`; gold is recreated, the session-day analysis views are still to update (see the [roadmap](docs/roadmap.md)).
+- **Silver:** `is_total` added to `silver.dim_typesofbankruptcies`, from `control.type_totals` (LEFT JOIN on the key and `table_loaded = '82244ENG'`). A first version joined on the key only, which returned the shared parts twice and doubled gold.
+- **Gold:** `gold.bankruptcies_monthly_sbi_1` carries the four weekday counts instead of `session_days` and `session_days_excl_holidays`, and drops the total type with `is_total IS NOT TRUE` instead of the code `'A047596'`, so an unmapped type stays visible. Confirmed: 8,988 rows. Resolves the known issue on the hardcoded type in gold.
+- **Docs:** expected Wednesday holidays (11 dates, 2009–2027) and session days per month (6 to 10, not 8 to 10 as the roadmap said) from an independent calendar calculation, in [silver](docs/silver.md#silverdim_periods).
+- **Plan:** rebuild v3 is now CBS's stated rule (Tuesdays + Wednesdays minus holidays; v3a as stated, v3b with an estimated Tuesday/Wednesday share per type if v3a fails). The effective-session-days plan (k and w) moves to v4, built only if v3 fails. Before v3: `dim_periods` gets weekday counts, `tuesdays`, `tuesday_holidays`, `wednesdays`, `wednesday_holidays`, replacing `session_days`, `holidays` and `session_days_excl_holidays`, because `session_days` no longer matches CBS's meaning of the term. Session-day rules move downstream. README gets a section on CBS's answer. See the [roadmap](docs/roadmap.md) and [findings](docs/findings.md#rebuilding-cbss-correction), step 8.
+- **Docs:** CBS's answer on its session-day correction (received 2026-12-09) recorded in [findings](docs/findings.md#cbss-correction-method): Tuesdays and Wednesdays as session days, holidays not counted, a fixed multi-year average, only Tuesday/Wednesday bankruptcies scaled, a correction at year end to the annual total, per type; a revised method expected in 2027. Closes the "record CBS's answer" item. Roadmap: a decision added before v3 (score CBS's own rule first?), and two known issues for `83085ENG` (year-end revision of current-year months, method change in 2027).
+
 ## 2026-12-06
 
 - **Docs:** the reasoning for v3 written out in [findings](docs/findings.md#rebuilding-cbss-correction) (step 8): the two explanations for the damping, why they are equivalent on Tuesday counts, why v3 uses k, and what v3a vs v3b tests. The roadmap entry points there.

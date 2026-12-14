@@ -4,13 +4,13 @@ WITH
     a AS (
         SELECT
             period_key,
-            session_days,
-            session_days_excl_holidays,
+            tuesdays,
+            (tuesdays - tuesday_holidays) AS tuesdays_excl_holidays,
             LEFT(period_key, 4)::INTEGER AS year,
             RIGHT(period_key, 2)::INTEGER AS month,
             noncorrected_bankruptcies_sole,
             corrected_bankruptcies_sole,
-            noncorrected_bankruptcies_sole / session_days_excl_holidays AS noncorrected_bankruptcies_sole_per_session_day,
+            noncorrected_bankruptcies_sole / (tuesdays - tuesday_holidays) AS noncorrected_bankruptcies_sole_per_session_day,
             noncorrected_bankruptcies_sole AS noncorrected_bankruptcies_sole_total,
             corrected_bankruptcies_sole / noncorrected_bankruptcies_sole AS cbs_correction_factor_sole
         FROM analysis.session_day_factor_by_month
@@ -19,8 +19,8 @@ WITH
     b AS (
         SELECT
             period_key,
-            session_days,
-            session_days_excl_holidays,
+            tuesdays,
+            tuesdays_excl_holidays,
             year,
             month,
             noncorrected_bankruptcies_sole,
@@ -33,8 +33,8 @@ WITH
     c AS (
         SELECT
             period_key,
-            session_days,
-            session_days_excl_holidays,
+            tuesdays,
+            tuesdays_excl_holidays,
             year,
             month,
             noncorrected_bankruptcies_sole,
@@ -46,21 +46,21 @@ WITH
     d AS (
         SELECT 
             period_key,
-            session_days,
-            session_days_excl_holidays,
+            tuesdays,
+            tuesdays_excl_holidays,
             year,
             month,
             noncorrected_bankruptcies_sole,
             corrected_bankruptcies_sole,
             cbs_correction_factor_sole,
-            standard_session_days_sole / session_days_excl_holidays AS calculated_correction_factor_sole
+            standard_session_days_sole / tuesdays_excl_holidays AS calculated_correction_factor_sole
         FROM c
     ),
     e AS (
         SELECT  
             period_key,
-            session_days,
-            session_days_excl_holidays,
+            tuesdays,
+            tuesdays_excl_holidays,
             year,
             month,
             noncorrected_bankruptcies_sole,
@@ -73,8 +73,8 @@ WITH
     SELECT
         month,
         year,
-        session_days,
-        session_days_excl_holidays,
+        tuesdays,
+        tuesdays_excl_holidays,
         noncorrected_bankruptcies_sole,
         corrected_bankruptcies_sole,
         cbs_correction_factor_sole,

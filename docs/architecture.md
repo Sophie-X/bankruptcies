@@ -54,8 +54,8 @@ bankruptcies/
 │       ├── total_type_corrected_check.sql     # analysis.total_type_corrected_check
 │       ├── session_day_factor_by_month.sql    # analysis.session_day_factor_by_month (CBS factor per month and type)
 │       ├── session_day_factor_by_year.sql     # analysis.session_day_factor_by_year
-│       ├── session_day_correction_rebuild_proportional.sql          # analysis.session_day_rebuild_proportional (rebuild v1)
-│       ├── session_day_correction_rebuild_proportional_summary.sql  # analysis.session_day_rebuild_proportional_summary
+│       ├── session_day_rebuild_proportional.sql          # analysis.session_day_rebuild_proportional (rebuild v1)
+│       ├── session_day_rebuild_proportional_summary.sql  # analysis.session_day_rebuild_proportional_summary
 │       ├── session_day_rebuild_holidays.sql          # analysis.session_day_rebuild_holidays (rebuild v2, holidays excluded)
 │       ├── session_day_rebuild_holidays_summary.sql  # analysis.session_day_rebuild_holidays_summary
 │       ├── session_day_rebuild_2017_monthly_check.sql  # analysis.session_day_rebuild_2017_monthly_check (2017 sole proprietorships vs 2016 and 2018)

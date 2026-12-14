@@ -2,7 +2,7 @@ CREATE OR REPLACE VIEW analysis.session_day_factor_by_year
 AS
 SELECT 
     LEFT(period_key, 4) AS year, 
-    session_days, 
+    tuesdays, 
     AVG(correction_factor_companies) AS avg_companies, 
     MIN(correction_factor_companies) AS min_companies, 
     MAX(correction_factor_companies) AS max_companies,
@@ -15,5 +15,5 @@ SELECT
     SUM(corrected_bankruptcies_sole) as corrected_bankruptcies_sole
 FROM analysis.session_day_factor_by_month
 WHERE period_type = 'MM'
-GROUP BY session_days, period_type, year
+GROUP BY tuesdays, period_type, year
 ORDER BY year;

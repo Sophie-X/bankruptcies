@@ -3,20 +3,20 @@ WITH
     a AS (
         SELECT 
             f.period_key,
-            dp.session_days,
+            dp.tuesdays,
             dp.period_year,
             t.type_title,
             SUM(f.bankruptcies) AS total_bankruptcies
         FROM silver.fact_bankruptcies f
-        JOIN silver.dim_periods dp ON f.period_key = dp.period_key AND dp.holidays = 0 AND dp.period_type = 'MM' AND dp.period_year IN (SELECT DISTINCT period_year FROM silver.dim_periods WHERE is_published = TRUE and period_type = 'JJ')
+        JOIN silver.dim_periods dp ON f.period_key = dp.period_key AND dp.tuesday_holidays = 0 AND dp.period_type = 'MM' AND dp.period_year IN (SELECT DISTINCT period_year FROM silver.dim_periods WHERE is_published = TRUE and period_type = 'JJ')
         JOIN silver.dim_sectors sl ON f.sector_key = sl.sector_key AND sl.level_group = 0
-        JOIN silver.dim_typesofbankruptcies t ON f.type_key = t.type_key AND t.type_key IS DISTINCT FROM 'A047596' 
-        GROUP BY f.period_key, dp.period_year, t.type_title, dp.session_days
+        JOIN silver.dim_typesofbankruptcies t ON f.type_key = t.type_key AND t.is_total IS NOT TRUE
+        GROUP BY f.period_key, dp.period_year, t.type_title, dp.tuesdays
     ),
     b AS(
         SELECT
             period_key,
-            session_days,
+            tuesdays,
             period_year,
             type_title,
             total_bankruptcies,
@@ -25,7 +25,7 @@ WITH
     )
 SELECT 
     period_key,
-    session_days,
+    tuesdays,
     period_year,
     type_title,
     total_bankruptcies,

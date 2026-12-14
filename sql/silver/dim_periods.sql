@@ -42,8 +42,10 @@ WITH
     g AS (
         SELECT
             session_date,
-            COUNT(*) FILTER (WHERE EXTRACT(isodow FROM session_date) = 2)                                               AS nr_of_tuesdays,
-            COUNT(*) FILTER (WHERE ph.holiday_name IS NOT NULL AND EXTRACT(isodow FROM session_date) = 2)               AS nr_of_holidays
+            COUNT(*) FILTER (WHERE EXTRACT(isodow FROM session_date) = 2)                                               AS tuesdays,
+            COUNT(*) FILTER (WHERE EXTRACT(isodow FROM session_date) = 3)                                               AS wednesdays,
+            COUNT(*) FILTER (WHERE ph.holiday_name IS NOT NULL AND EXTRACT(isodow FROM session_date) = 2)               AS tuesday_holidays,
+            COUNT(*) FILTER (WHERE ph.holiday_name IS NOT NULL AND EXTRACT(isodow FROM session_date) = 3)               AS wednesday_holidays
         FROM GENERATE_SERIES((SELECT MIN(period_start_date) from ped), DATE_TRUNC('year', (SELECT MAX(period_end_date) from ped)) + interval '2 year' - interval '1 day', interval '1 day') AS session_date
         LEFT JOIN control.public_holidays ph
         ON EXTRACT(DAY FROM session_date) = ph.day AND EXTRACT(MONTH FROM session_date) = ph.month AND EXTRACT(YEAR FROM session_date) BETWEEN ph.start_year AND ph.end_year AND (ph.is_lustrum = FALSE OR (ph.is_lustrum = TRUE AND EXTRACT(YEAR FROM session_date) % 5 = 0))
@@ -55,8 +57,10 @@ WITH
             'MM'                                                                                                        AS period_type,
             DATE_TRUNC('month', session_date)::date                                                                     AS period_start_date,
             DATE_TRUNC('month', session_date)::date + interval '1 month' - interval '1 day'                             AS period_end_date,
-            SUM(nr_of_tuesdays)                                                                                         AS nr_of_tuesdays,
-            SUM(nr_of_holidays)                                                                                         AS nr_of_holidays
+            SUM(tuesdays)                                                                                               AS tuesdays,
+            SUM(wednesdays)                                                                                              AS wednesdays,
+            SUM(tuesday_holidays)                                                                                       AS tuesday_holidays,
+            SUM(wednesday_holidays)                                                                                       AS wednesday_holidays
         FROM g
         GROUP BY period_key, period_type, period_start_date, period_end_date
     ),
@@ -66,8 +70,10 @@ WITH
             'KW'                                                                                                             AS period_type,
             DATE_TRUNC('quarter', session_date)::date                                                                   AS period_start_date,  
             DATE_TRUNC('quarter', session_date)::date + interval '3 months' - interval '1 day'                          AS period_end_date,
-            SUM(nr_of_tuesdays)      AS nr_of_tuesdays,
-            SUM(nr_of_holidays)  AS nr_of_holidays
+            SUM(tuesdays)                                                                                               AS tuesdays,
+            SUM(wednesdays)                                                                                              AS wednesdays,
+            SUM(tuesday_holidays)                                                                                       AS tuesday_holidays,
+            SUM(wednesday_holidays)                                                                                       AS wednesday_holidays
         FROM g
         GROUP BY period_key, period_type, period_start_date, period_end_date
     ),
@@ -77,8 +83,10 @@ WITH
             'JJ'                                                                                                            AS period_type,
             DATE_TRUNC('year', session_date)::date                                                                     AS period_start_date, 
             DATE_TRUNC('year', session_date)::date + interval '1 year' - interval '1 day'                             AS period_end_date, 
-            SUM(nr_of_tuesdays)      AS nr_of_tuesdays,
-            SUM(nr_of_holidays)  AS nr_of_holidays
+           SUM(tuesdays)                                                                                               AS tuesdays,
+            SUM(wednesdays)                                                                                              AS wednesdays,
+            SUM(tuesday_holidays)                                                                                       AS tuesday_holidays,
+            SUM(wednesday_holidays)                                                                                       AS wednesday_holidays
         FROM g
         GROUP BY period_key, period_type, period_start_date, period_end_date
     ),
@@ -88,8 +96,10 @@ WITH
             s.period_type,
             s.period_start_date,
             s.period_end_date,  
-            s.nr_of_tuesdays,              
-            s.nr_of_holidays         
+            s.tuesdays,
+            s.wednesdays,              
+            s.tuesday_holidays,
+            s.wednesday_holidays         
         FROM s
         UNION ALL
         SELECT
@@ -97,8 +107,10 @@ WITH
             kw.period_type,
             kw.period_start_date,
             kw.period_end_date,  
-            kw.nr_of_tuesdays,             
-            kw.nr_of_holidays              
+            kw.tuesdays,
+            kw.wednesdays,              
+            kw.tuesday_holidays,
+            kw.wednesday_holidays               
         FROM kw
         UNION ALL
         SELECT
@@ -106,22 +118,25 @@ WITH
             jj.period_type,
             jj.period_start_date,
             jj.period_end_date,  
-            jj.nr_of_tuesdays,  
-            jj.nr_of_holidays
+            jj.tuesdays,
+            jj.wednesdays,              
+            jj.tuesday_holidays,
+            jj.wednesday_holidays   
         FROM jj
     )
 SELECT
-    sped.period_key                                     AS period_key,                                                              
-    sped.period_type                                    AS period_type,                                                          
-    sped.period_start_date                              AS period_start_date,
-    sped.period_end_date::date                          AS period_end_date,
-    ped.period_status                                   AS period_status,
-        COALESCE(ped.is_provisional, true)              AS is_provisional,
-    ped.period_title                                    AS period_title,
-    sped.nr_of_tuesdays                                 AS session_days,
-    sped.nr_of_holidays                                 AS holidays,
-    sped.nr_of_tuesdays - sped.nr_of_holidays           AS session_days_excl_holidays,
-    ped.period_key IS NOT NULL                          AS is_published,
-    EXTRACT(YEAR FROM sped.period_start_date)::INTEGER  AS period_year
+    sped.period_key                                                                         AS period_key,                                                              
+    sped.period_type                                                                        AS period_type,                                                          
+    sped.period_start_date                                                                  AS period_start_date,
+    sped.period_end_date::date                                                              AS period_end_date,
+    ped.period_status                                                                       AS period_status,
+        COALESCE(ped.is_provisional, true)                                                  AS is_provisional,
+    ped.period_title                                                                        AS period_title,
+    sped.tuesdays                                                                           AS tuesdays,
+    sped.wednesdays                                                                         AS wednesdays,              
+    sped.tuesday_holidays                                                                   AS tuesday_holidays,
+    sped.wednesday_holidays                                                                 AS wednesday_holidays,
+    ped.period_key IS NOT NULL                                                              AS is_published,
+    EXTRACT(YEAR FROM sped.period_start_date)::INTEGER                                      AS period_year
 FROM sped
 LEFT JOIN ped on sped.period_key = ped.period_key;
