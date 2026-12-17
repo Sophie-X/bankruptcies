@@ -13,15 +13,18 @@ I write all the code myself; an AI assistant maintains the documentation.
 - **A calendar-generated period dimension** with weekday counts (Tuesdays, Wednesdays and the holidays on them) and public holidays stored as rules, not hardcoded dates. Which days count as court session days is a rule decided downstream, not in the calendar.
 
 **First finding**
-Courts pronounce bankruptcies mostly on Tuesdays (CBS counts Tuesdays and Wednesdays as session days in its own correction, [confirmed by CBS](docs/findings.md#cbss-correction-method)). A month with five Tuesdays has about 17–18% more bankruptcies than a four-Tuesday month in the same year (national figures 2009–2025; 17 of 17 years for companies, 15 of 17 for sole proprietorships), so the model measures bankruptcies per court session day. [Details](docs/findings.md#the-five-tuesday-effect).
+Courts pronounce bankruptcies mostly on Tuesdays (CBS counts Tuesdays and Wednesdays as session days in its own correction, [confirmed by CBS](docs/findings.md#cbss-correction-method)). A month with five Tuesdays has about 17–18% more bankruptcies than a four-Tuesday month in the same year (national figures 2009–2025; 17 of 17 years for companies, 15 of 17 for sole proprietorships), so the model measures bankruptcies per court session day. A fifth Wednesday, with the Tuesdays held fixed, adds nothing measurable (−2.7% to +5.7%, within the noise), for both types. [Details](docs/findings.md#the-five-tuesday-effect).
 
 **CBS's own correction**
-CBS publishes the same national figures corrected for court session days, but its method description gave no formula. Asked on 29 November, CBS answered on 9 December: session days are approximated by the Tuesdays and Wednesdays in a month, minus public holidays; only the bankruptcies on those days are scaled to a fixed multi-year average; a correction at year end makes the months add up to the annual total again; each type is corrected separately. CBS adds that the method gives different results on sector figures, because sectors can have different shares of bankruptcies on Tuesdays and Wednesdays, and that a revised method is expected in 2027. The next rebuild (v3) tests that stated rule against CBS's corrected figures, scored on a decision rule set before any results. [Details](docs/findings.md#cbss-correction-method).
+CBS publishes the same national figures corrected for court session days, but its method description gave no formula. Asked on 29 November, CBS answered on 9 December: session days are approximated by the Tuesdays and Wednesdays in a month, minus public holidays; only the bankruptcies on those days are scaled to a fixed multi-year average; a correction at year end makes the months add up to the annual total again; each type is corrected separately. CBS adds that the method gives different results on sector figures, because sectors can have different shares of bankruptcies on Tuesdays and Wednesdays, and that a revised method is expected in 2027. [Details](docs/findings.md#cbss-correction-method).
+
+**Rebuilding that correction from the outside**
+Each rebuild version predicts CBS's monthly correction factor from the uncorrected figures and the calendar only, and is scored per month against CBS's own factor on a decision rule set before any results (Bland–Altman: median miss ≤ 2% and at least 95% of months within 5%). Applying CBS's stated rule literally, with Tuesdays and Wednesdays as equal session days, scores worst: about 70% of months within 5%. The data shows why: in months with the same number of session days, the number of Tuesdays decides the direction of the miss, and a Wednesday holiday barely changes CBS's factor, so a Wednesday weighs much less than a Tuesday. The last version (v3b) gives Tuesdays and Wednesdays separate weights per type, derived from the raw data rather than fitted to CBS: a Tuesday counts as 1, a Wednesday as its measured effect relative to a Tuesday (about 0 for companies, about 0.12 for sole proprietorships). It is the best of the four, with 91% (companies) and 93% (sole proprietorships) of months within 5%, against 28% and 21% without any correction, but no version reaches 95%. So the rebuild stops. The fallback set in advance, CBS's national factor for every sector, is not used: CBS's answer came after that rule was set and points out that sectors can differ. Instead, the model gets the number of court days per month as an input and estimates their effect itself. [Details](docs/findings.md#rebuilding-cbss-correction).
 
 **Model**
 Specified and reviewed twice before any model ran, and committed first ([commit 97286d1](https://github.com/Sophie-X/bankruptcies/commit/97286d1)), so the history shows the design came before the results: a pooled negative binomial count model across all sectors, tested on held-out data from 2022 against naive baselines. [Specification](docs/model-spec.md).
 
-**Status:** ingest, silver and gold are live. `dim_periods` holds weekday counts (Tuesdays, Wednesdays and their holidays), and the session-day analysis views read them, each rebuild version defining its own session days. Three QA files still read the old bronze table name. Next: those QA fixes, the session-day rebuild (v3: CBS's stated rule), the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
+**Status:** ingest, silver and gold are live. `dim_periods` holds weekday counts (Tuesdays, Wednesdays and their holidays), and the session-day analysis views read them, each rebuild version defining its own session days. The rebuild of CBS's correction is finished: four versions scored, none passes. Next are the event thresholds and baselines, then model v1 ([roadmap](docs/roadmap.md)).
 
 ## Architecture
 
@@ -88,7 +91,7 @@ Each check returns only failing rows, so an empty result means it passed. Full t
 | `qa.silver_complete_grid` | Monthly series with a missing month |
 | `qa.silver_freshness_check` | Whether loads still run and the data keeps up with CBS |
 
-Repo status: `negative_counts`, `row_counts` and `dimension_meaning_drift` still read the old bronze table name, and the type total check's query is in `sql/analysis/`. See the [roadmap](docs/roadmap.md).
+Repo status: the type total check's query is in `sql/analysis/`. See the [roadmap](docs/roadmap.md).
 
 ## Setup
 
@@ -138,22 +141,20 @@ You need Git, Python 3 and PostgreSQL. Notes for when a step goes wrong (Postgre
 5. **Run the ingest**: `python scripts/ingest.py`.
 
 6. **Create the silver views** from `sql/silver/`. Silver reads `bronze.raw_82244eng_*` and joins `control.load_periods` on `table_loaded = '82244ENG'` as well as `period_key`: other source tables share the same period keys, so a join on `period_key` alone would return each period once per table. Then the QA views from `sql/qa/` and the gold view from `sql/gold/`.
-   > **Not everything runs on a fresh database yet.** Three QA views read the old bronze name `bronze.raw_bankruptcies`. They fail until they are updated (see the [roadmap](docs/roadmap.md)).
 
 7. **Optional: the analysis views** from `sql/analysis/` (see [findings](docs/findings.md)). Some read other analysis views, so run them in this order:
    - `zero_profile_per_sector_type` → `zero_profile_per_sector_level`
-   - `session_day_factor_by_month` → `session_day_factor_by_year`, `session_day_rebuild_proportional` → `session_day_rebuild_proportional_summary`, and `session_day_rebuild_holidays` → `session_day_rebuild_holidays_summary`
+   - `session_day_factor_by_month` → `session_day_factor_by_year`, `session_day_rebuild_proportional` → `session_day_rebuild_proportional_summary`, `session_day_rebuild_holidays` → `session_day_rebuild_holidays_summary`, and `session_day_rebuild_tue_wed` → `session_day_rebuild_tue_wed_summary`, `session_day_rebuild_tue_wed_summary_by_tuesdays`; `session_day_wednesday_effect_monthly` → `session_day_wednesday_effect_summary` → `session_day_rebuild_tue_wed_weighted`; then `session_day_rebuild_comparison` (reads v1, v2, v3a, v3b and `session_day_factor_by_month`) → `session_day_rebuild_score`
    - `session_day_rebuild_2017_monthly_check` (reads `session_day_factor_by_month`; the check on 2017 sole proprietorships)
-   - `session_day_effect_monthly` → `session_day_effect_by_year`, `session_day_effect_by_month`
+   - `session_day_tuesday_effect_monthly` → `session_day_tuesday_effect_summary`, `session_day_tuesday_effect_by_year`, `session_day_tuesday_effect_by_month`
 
-   The other files (`session_day_effect_summary`, the two `total_type_*_check` files) read silver or bronze directly.
+   The two `total_type_*_check` files read silver or bronze directly.
 
 ## Next steps
 
-1. Bring the repo files in line with silver: repoint three QA views to the per-table bronze names, and add a check that every CBS period exists in `dim_periods`.
-2. Rebuild v3: CBS's stated rule (Tuesdays + Wednesdays minus holidays, rescaled to the annual total), first as stated (v3a), then with an estimated Tuesday/Wednesday share per type only if v3a fails (v3b). Score every version (v1, v2, v3) against the decision rule set before the results. Only if v3 fails: v4 with effective session days. Then stop: what a calendar rule cannot explain is recorded as its limit.
-3. Seasonality check, model settings in `control`, event thresholds and baselines on 2009–2021.
-4. Gold feature view and model v1: the count model and a logistic comparator, walk-forward over development.
+1. Court days as a model input: the effect is estimated instead of fixed in the offset, which changes the model specification ([roadmap](docs/roadmap.md)).
+2. Seasonality check, model settings in `control`, event thresholds and baselines on 2009–2021.
+3. Gold feature view and model v1: the count model and a logistic comparator, walk-forward over development.
 
 Full list: [docs/roadmap.md](docs/roadmap.md).
 
@@ -167,7 +168,7 @@ Full list: [docs/roadmap.md](docs/roadmap.md).
 | [docs/silver.md](docs/silver.md) | Fact and dimensions, the generated calendar, sector levels, type mapping |
 | [docs/gold.md](docs/gold.md) | The gold view and its scope choices |
 | [docs/qa.md](docs/qa.md) | All QA checks, their design choices and planned checks |
-| [docs/findings.md](docs/findings.md) | Analysis results: zeros, type totals, the five-Tuesday effect, CBS's correction method (as confirmed by CBS) |
+| [docs/findings.md](docs/findings.md) | Analysis results: zeros, type totals, the five-Tuesday and five-Wednesday effects, CBS's correction method (as confirmed by CBS), the rebuild versions and their scores |
 | [docs/model-spec.md](docs/model-spec.md) | The early warning model specification, committed before any model ran |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open roadmap items, known issues |
 | [docs/setup.md](docs/setup.md) | Setup notes and troubleshooting |

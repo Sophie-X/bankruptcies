@@ -4,7 +4,7 @@ Questions answered before modelling. The queries are kept as views in schema `an
 
 - [Where are the zeros?](#where-are-the-zeros)
 - [Which type is the total?](#which-type-is-the-total)
-- [Court session days](#court-session-days): the five-Tuesday effect, and how CBS corrects for it
+- [Court session days](#court-session-days): the five-Tuesday and five-Wednesday effects, and how CBS corrects for it
 
 ## Where are the zeros?
 
@@ -39,44 +39,76 @@ Courts usually pronounce bankruptcies on fixed weekdays, mostly Tuesday, so a mo
 
 ### The five-Tuesday effect
 
-**Question:** across 2009–2025, how many more bankruptcies does a five-Tuesday month have than a four-Tuesday month, per type? Month level, uncorrected counts only (`82244ENG`): the annual totals of the two CBS tables match, so a year-level comparison would show nothing. The **months** with a Tuesday holiday (`holidays > 0`) are left out, not whole years: in a plain comparison there is no annual rescaling, so a holiday only affects its own month. Each month is compared with its own year (as a ratio to the year's monthly average), because the level moves a lot between 2009 and 2025 and the mix of four- and five-Tuesday months differs per year. For scale: fully proportional would be 5 ÷ 4 = +25%; rebuild v1 (below) suggests companies sit below that.
+**Question:** across 2009–2025, how many more bankruptcies does a five-Tuesday month have than a four-Tuesday month, per type? Month level, uncorrected counts only (`82244ENG`): the annual totals of the two CBS tables match, so a year-level comparison would show nothing. The **months** with a Tuesday holiday (`tuesday_holidays > 0`) are left out of the comparison, not whole years: in a plain comparison there is no annual rescaling, so a holiday only affects its own month. Each month is compared with its own year (as a ratio to the year's monthly average, taken over all 12 months, holiday months included, so the yardstick does not depend on which months a view filters out), because the level moves a lot between 2009 and 2025 and the mix of four- and five-Tuesday months differs per year. For scale: fully proportional would be 5 ÷ 4 = +25%; rebuild v1 (below) suggests companies sit below that.
 
-**Result (2026-12-03, `analysis.session_day_effect_summary`):** 194 months per type (126 with four Tuesdays, 68 with five), 2009–2025 minus the 10 holiday months; complete years derived from the published `JJ` rows in `dim_periods`. Ratio to the year's average month (average of monthly ratios, every month weighted equally):
+**Result (2026-12-15, `analysis.session_day_tuesday_effect_summary`):** 194 months per type (126 with four Tuesdays, 68 with five), 2009–2025 minus the 10 holiday months; complete years derived from the published `JJ` rows in `dim_periods`. Ratio to the year's average month (average of monthly ratios, every month weighted equally):
 
 | Type | 4 Tuesdays | 5 Tuesdays | Five vs four |
 |---|---|---|---|
-| Companies and institutions | 0.941 | 1.110 | **+17.9%** |
-| Sole proprietorships | 0.943 | 1.105 | **+17.1%** |
+| Companies and institutions | 0.942 | 1.111 | **+18.0%** |
+| Sole proprietorships | 0.944 | 1.106 | **+17.2%** |
 
-Check: per type, the two groups weighted by their months give exactly 1.000, as they must. A fifth Tuesday adds 25% session days and about 18% bankruptcies, so an extra session day is worth about 0.7 of an average one, for both types.
+Check: per type, the two groups weighted by their months give about 1.000 (1.001 for companies, 1.0005 for sole proprietorships). Not exactly 1, because the yearly average includes the holiday months, which are not in the comparison. The first measurement (2026-12-03) averaged only the months left in, which gave 0.941 / 1.110 and 0.943 / 1.105 (+17.9% / +17.1%): the baseline barely matters. A fifth Tuesday adds 25% session days and about 18% bankruptcies, so an extra session day is worth about 0.7 of an average one, for both types.
 
 - **Open: this does not match rebuild v1.** v1 found CBS corrects companies *less* than proportional and sole proprietorships close to proportional; the raw effect here is almost the same for both types. If both hold, CBS's correction over-corrects sole proprietorships relative to their own data. Not needed for the post (which uses the raw effect); check before rebuild v3 (effective session days per type, see the [roadmap](roadmap.md)), e.g. by comparing v1's implied session days per type with this result.
-- **Robustness per year (2026-12-03, `analysis.session_day_effect_by_year`: 32 of 34 year × type rows higher with five Tuesdays, 2 higher with four, no ties):** five-Tuesday months average higher than four-Tuesday months in **17 of 17 years for companies** and **15 of 17 for sole proprietorships** (not in 2018 and 2021, years with only about 40 and 23 sole-proprietorship bankruptcies a month, where a few cases move a month by 10–20%).
-- **Same-month check (2026-12-03, `analysis.session_day_effect_by_month`):** does the effect hold when month length and season are the same? The all-months comparison could partly reflect them: every February in 2009–2025 had four Tuesdays, and a five-Tuesday month always has 29–31 days. So each calendar month is compared only with itself: per type and month of the year, the average `ratio_to_average` of the five-Tuesday months against that of the four-Tuesday months (five ÷ four − 1, the same calculation as above). February drops out, because it had no five-Tuesday month in this period. 109 four- and 68 five-Tuesday months per type; with the 17 Februaries that is the 194 above.
+- **Robustness per year (2026-12-03, `analysis.session_day_tuesday_effect_by_year`: 32 of 34 year × type rows higher with five Tuesdays, 2 higher with four, no ties):** five-Tuesday months average higher than four-Tuesday months in **17 of 17 years for companies** and **15 of 17 for sole proprietorships** (not in 2018 and 2021, years with only about 40 and 23 sole-proprietorship bankruptcies a month, where a few cases move a month by 10–20%).
+- **Same-month check (2026-12-16, `analysis.session_day_tuesday_effect_by_month`):** does the effect hold when month length and season are the same? The all-months comparison could partly reflect them: every February in 2009–2025 had four Tuesdays, and a five-Tuesday month always has 29–31 days. So each calendar month is compared only with itself: per type and month of the year, the average `ratio_to_average` of the five-Tuesday months against that of the four-Tuesday months (five ÷ four − 1, the same calculation as above). February drops out, because it had no five-Tuesday month in this period. 109 four- and 68 five-Tuesday months per type; with the 17 Februaries that is the 194 above.
 
   | Month | Companies: 4 / 5 Tuesdays (months) | Companies: gap | Sole prop.: gap |
   |---|---|---|---|
-  | Jan | 10 / 5 | +18.2% | +8.3% |
-  | Mar | 9 / 8 | +32.3% | +18.2% |
-  | Apr | 11 / 4 | +26.1% | +32.8% |
-  | May | 8 / 7 | +15.3% | +15.4% |
-  | Jun | 12 / 5 | +22.1% | +23.8% |
-  | Jul | 10 / 7 | +27.4% | +26.9% |
-  | Aug | 10 / 7 | +13.3% | +19.8% |
-  | Sep | 12 / 5 | +9.4% | +7.5% |
-  | Oct | 10 / 7 | +22.2% | +23.8% |
-  | Nov | 12 / 5 | +39.9% | +20.7% |
-  | Dec | 5 / 8 | **−8.1%** | +18.2% |
-  | **Average of the 11 gaps** | | **+19.8%** (median +22.1%) | **+19.6%** (median +19.8%) |
+  | Jan | 10 / 5 | +18.7% | +10.4% |
+  | Mar | 9 / 8 | +32.1% | +17.2% |
+  | Apr | 11 / 4 | +26.0% | +31.8% |
+  | May | 8 / 7 | +15.7% | +17.6% |
+  | Jun | 12 / 5 | +22.0% | +22.6% |
+  | Jul | 10 / 7 | +27.3% | +26.9% |
+  | Aug | 10 / 7 | +13.5% | +20.2% |
+  | Sep | 12 / 5 | +9.2% | +6.8% |
+  | Oct | 10 / 7 | +22.3% | +24.8% |
+  | Nov | 12 / 5 | +40.0% | +20.2% |
+  | Dec | 5 / 8 | **−8.2%** | +17.7% |
+  | **Average of the 11 gaps** | | **+19.9%** (median +22.0%) | **+19.6%** (median +20.2%) |
   | **Months higher with five Tuesdays** | | **10 of 11** | **11 of 11** |
 
-  The month counts are the same for both types. *Conclusion:* month length and season do not explain the effect; compared within the same calendar month it is about 20%, slightly above the all-months +17.9% / +17.1%. *The one exception,* December for companies, rests on only 5 four-Tuesday Decembers (four were left out as holiday months) in Christmas week. The averages and counts over the 11 months are taken over the rows of the view, every month weighted equally.
+  The month counts are the same for both types. *Conclusion:* month length and season do not explain the effect; compared within the same calendar month it is about 20%, slightly above the all-months +18.0% / +17.2%. *The one exception,* December for companies, rests on only 5 four-Tuesday Decembers (four were left out as holiday months) in Christmas week. The averages and counts over the 11 months are taken over the rows of the view, every month weighted equally.
 - **Chart:** every month's ratio as a dot, four vs five Tuesdays, one panel per type, averages as bars; made from the month-level export for the LinkedIn post on the Tuesday effect (10 December 2026; the chart is kept with the post in Notion, not in the repo). Optional: the weighted version (ratio of sums) as a check that the year weighting does not matter.
 - **Views,** files in `sql/analysis/`, built in this order:
-  - `analysis.session_day_effect_monthly`: one row per month and type (national row through the sector level mapping, the two parts without the total, months only, Tuesday-holiday months left out, complete years from the published `JJ` rows): count, the year's average month (`AVG() OVER` per year and type, so it averages only the months left in), and `ratio_to_average`.
-  - `analysis.session_day_effect_summary`: per type and number of Tuesdays, the average ratio and the number of months.
-  - `analysis.session_day_effect_by_year`: per year and type, the average month with four and with five Tuesdays and which is higher. Raw counts are fine here: within one year every month has the same divisor, so the comparison matches the ratios.
-  - `analysis.session_day_effect_by_month`: per month of the year (read from `period_key`) and type, on `analysis.session_day_effect_monthly`: the average `ratio_to_average` and number of months with four and with five Tuesdays, and the gap (five ÷ four − 1). Only months that have both groups (`HAVING`), so February drops out.
+  - `analysis.session_day_tuesday_effect_monthly`: one row per month and type (national row through the sector level mapping, the two parts without the total via `is_total`, months only, complete years from the published `JJ` rows): count, the year's average month (`AVG() OVER` per year and `type_key`, over all 12 months), and `ratio_to_average`. The Tuesday-holiday months are filtered out only in the final `SELECT`, after the average.
+  - `analysis.session_day_tuesday_effect_summary`: on the monthly view, per type and number of Tuesdays, the average ratio and the number of months.
+  - `analysis.session_day_tuesday_effect_by_year`: per year and type, the average month with four and with five Tuesdays and which is higher. Raw counts are fine here: within one year every month has the same divisor, so the comparison matches the ratios.
+  - `analysis.session_day_tuesday_effect_by_month`: per month of the year (read from `period_key`) and type, on `analysis.session_day_tuesday_effect_monthly`: the average `ratio_to_average` and number of months with four and with five Tuesdays, and the gap (five ÷ four − 1). Only months that have both groups (`HAVING`), so February drops out.
+  - The same-month table above is on the 12-month baseline, like the summary. The first measurement (2026-12-03, 11-month baseline) gave almost the same averages (+19.8% / +19.6%). The per-year result does not depend on the baseline (raw counts): 17 of 17 and 15 of 17 on both.
+
+### The five-Wednesday effect
+
+**Question:** CBS counts Wednesdays as session days too (see [CBS's correction method](#cbss-correction-method)). Does a fifth Wednesday sitting add bankruptcies, per type, with the number of Tuesday sittings held fixed? Tuesday and Wednesday counts move together (a month with five Wednesdays usually has five Tuesdays), so without holding Tuesdays fixed this would measure the Tuesday effect again. Same method as the five-Tuesday effect: uncorrected counts, months only, complete years, each month as a ratio to its year's average month over all 12 months. Months with a Tuesday **or** Wednesday holiday are left out: 185 months per type (9 fewer than for the Tuesday effect).
+
+**Result (2026-12-15, `analysis.session_day_wednesday_effect_summary`):** average ratio to the year's average month, per number of Tuesday and Wednesday sittings (months in brackets, the same for both types):
+
+| Tuesdays / Wednesdays | Companies | Sole proprietorships |
+|---|---|---|
+| 4 / 4 (95) | 0.938 | 0.939 |
+| 4 / 5 (25) | 0.964 | 0.929 |
+| 5 / 4 (24) | 1.137 | 1.076 |
+| 5 / 5 (41) | 1.106 | 1.137 |
+
+- **A fifth Wednesday, Tuesdays fixed:** with four Tuesdays +2.8% for companies and −1.1% for sole proprietorships; with five Tuesdays −2.7% and +5.7%. The signs flip between the two Tuesday groups, and every gap is within about 1.3 standard errors of zero (standard error about 3–5 percentage points, from the spread of the monthly ratios). **No measurable Wednesday effect** for either type, against about +18% for a fifth Tuesday.
+- **A fifth Tuesday, Wednesdays fixed:** +21% (companies) / +15% (sole proprietorships) with four Wednesdays, +15% / +22% with five. Around the +18% / +17% of the five-Tuesday effect, so the Tuesday effect holds when the Wednesdays are held fixed.
+- **Five-Tuesday, four-Wednesday months are common** (24): a 30-day month that starts on a Monday, a 31-day month that starts on a Sunday, or a leap-year February that starts on a Tuesday. Four-Tuesday, five-Wednesday months (25) are months that start on a Wednesday, or a leap-year February that does.
+- **No per-year robustness:** each year has only one or two four-Tuesday, five-Wednesday months, too few to compare per year.
+- **CBS's answer against the data** (CBS's answer in [CBS's correction method](#cbss-correction-method); v3a in [rebuilding CBS's correction](#rebuilding-cbss-correction), step 8):
+
+  | CBS's answer | Uncorrected data (`82244ENG`) | CBS's corrected factors (`83085ENG`, v3a) |
+  |---|---|---|
+  | Session days are approximated by the number of Tuesdays and Wednesdays in the month. | A fifth Tuesday: +18.0% / +17.2%. A fifth Wednesday, Tuesdays held fixed: −2.7% to +5.7%, not distinguishable from zero, for both types. | Months with the same number of Tuesdays + Wednesdays (9) get a different factor depending on the Tuesday count: 4 Tuesdays + 5 Wednesdays above the prediction, 5 + 4 below, every year, both types. |
+  | Public holidays are not counted as session days. | Not tested here (holiday months are left out). | Months with a Wednesday holiday and no Tuesday holiday are corrected about as if the Wednesday were a normal day. |
+  | Only the bankruptcies on Tuesdays and Wednesdays are scaled; their share is not published. | Not observable: the counts have no weekday. | Not observable. |
+  | Not stated: whether a Wednesday weighs the same as a Tuesday. | | v3a, which counts them equally, scores worst of the versions (about 70% of months within 5%). |
+
+- **For v3b: weights per type.** A Tuesday sitting weighs 1; a Wednesday sitting weighs five-Wednesday effect ÷ five-Tuesday effect, per type, both from the uncorrected data and both from the table above, so they are measured on the same 185 months and in the same way. The five-Wednesday effect is the average of the two gaps with the Tuesdays held at 4 and at 5; the five-Tuesday effect is the average of the two gaps with the Wednesdays held at 4 and at 5. Companies: +0.05% ÷ +18% ≈ 0.003 (0.0025); sole proprietorships: +2.3% ÷ +18.5% ≈ 0.12 (0.123). The Tuesday weight of 1 is a choice of unit: only the ratio between the two weights changes the factor. Derived on 2026-12-16, before v3b was scored. Weighted session days = (Tuesdays − Tuesday holidays) + weight × (Wednesdays − Wednesday holidays). Assumption: a sitting's effect on the month scales with its weight, as in the rest of the rebuild. The weights cannot be told apart from 0 (standard error 3–5 percentage points on each gap); at 0, v3b is the same as v2.
+- **Views,** files in `sql/analysis/`:
+  - `analysis.session_day_wednesday_effect_monthly`: as `analysis.session_day_tuesday_effect_monthly`, with `wednesdays` as well, and months with a Tuesday or Wednesday holiday filtered out at the end.
+  - `analysis.session_day_wednesday_effect_summary`: per number of Tuesdays, number of Wednesdays and type, the average ratio and the number of months.
 
 ### The two CBS tables side by side
 
@@ -135,7 +167,7 @@ The correction is reverse-engineered from CBS's own figures (in `analysis`, mont
    - *Direction: consistent, and damped.* Companies: CBS − predicted is negative in nearly every 4-Tuesday month and positive in every 5-Tuesday month (yearly averages about −0.01 to −0.03 and +0.02 to +0.04 in the years without a holiday), so CBS corrects companies **less** than full proportionality. 2009: January (4) CBS 1.056 vs 1.079 predicted, March (5) 0.892 vs 0.863. In session days CBS acts as if January had about 4.09 and March about 4.84 (standard ÷ CBS factor): a gap of about 0.75 day instead of 1. Sole proprietorships: the same direction, but much smaller and less consistent (several months with the opposite sign), so close to proportional. **The effect differs by type**, so the model needs a session-day effect per type.
    - *Outliers: holidays.* The large positive maxima in the 4-Tuesday group (+0.12 to +0.34, against about 0 in other years) fall exactly in the years with a fixed holiday on a Tuesday in a 4-Tuesday month: 2012, 2015, 2017, 2018, 2020, 2021, 2023. That month had 3 sittings; CBS corrects for it, the plain Tuesday count does not. 2013 (New Year's Day and Queen's Day on a Tuesday, both in 5-Tuesday months) is off in both groups. A holiday also distorts the standard session days of the whole year, so the other months of that year are off too. Answer to step 3: CBS subtracts holidays (Liberation Day included, in 2015 and 2020). This is why `dim_periods` counts holidays per weekday (`tuesday_holidays`, `wednesday_holidays`) (see [silver](silver.md#silverdim_periods)).
    - *Left over.* Months in the same year and group still differ (2009 companies, 4-Tuesday months: −0.003 to −0.035). Rounding explains about ±0.001 for companies (about 500 a month) and about ±0.01 for sole proprietorships (about 90 a month), so for companies this is method: CBS does not apply one fixed calendar rule per year. Probably not reproducible from outside; to be recorded as the limit of a calendar rule.
-   - *Not yet scored against the decision rule (step 5).*
+   - *Scored in step 8 (score against the decision rule): fails.*
    - *For the model this is not a blocker.* The model takes session days (excluding holidays) as input and estimates the effect per type itself. The rebuild explains and sizes the effect; it does not have to reproduce CBS exactly.
 7. **Result v2 (2026-12-06): holidays excluded.** `analysis.session_day_rebuild_holidays` and its summary `analysis.session_day_rebuild_holidays_summary` (files `session_day_rebuild_holidays.sql` and `_summary.sql`): v1 with `tuesdays − tuesday_holidays` (output as `tuesdays_excl_holidays`) in both the pace and the predicted factor, read from `analysis.session_day_factor_by_month`. The summary groups by `tuesdays_excl_holidays`, so the seven 4-Tuesday months with a holiday form their own group of 3 sittings.
    - *Normal months: v1's large outliers are gone.* With the holiday month out of the 4-Tuesday group and out of the year's standard session days, the 4-sitting maxima in the holiday years are back at the level of other years (companies at most about +0.04; v1: +0.12 to +0.34). 2013 and 2019 (holiday in a 5-Tuesday month, now in the 4-sitting group) no longer stand out (2013 companies −0.035 to −0.009). Years without a holiday on a Tuesday give the same figures as v1 (2009 companies, 4 sittings: −0.035 to −0.003).
@@ -149,12 +181,42 @@ The correction is reverse-engineered from CBS's own figures (in `analysis`, mont
      - *Holidays differ too.* December 2017 (Boxing Day) behaves like about 3.3 sittings; December 2018 (Christmas) like 3.0, a full lost sitting.
      - *Companies in 2017 are normal* (v2 averages −0.005 and +0.038, like other years). So this is one type in one year; the cause is not visible from outside. Added to the open questions on CBS's method.
      - *For v3b and v4:* a damping parameter per type estimated over all years would be pulled toward more damping by 2017. Estimate it per type and per year as well, so 2017 shows as a year of its own, and use a robust summary (e.g. the median over years) per type.
-   - *Not yet scored against the decision rule (step 5).* The summary gives absolute factor differences; the rule is in percent (difference ÷ CBS factor), per month. By eye, the holiday months (about 3–15%) and several 5-sitting company months (above 5%) would fail.
-8. **Why v3 is CBS's stated rule (planned, not yet run).** CBS's answer of 2026-12-09 gives the rule itself (see [CBS's correction method](#cbss-correction-method)): session days are Tuesdays and Wednesdays, minus holidays; only the bankruptcies on those days are scaled; a year-end correction restores the annual total. A confirmed rule is tested before any parameter of our own, so v3 is that rule.
+   - *Scored in step 8 (score against the decision rule): fails, but the best of v1, v2 and v3a.*
+8. **Why v3 is CBS's stated rule.** CBS's answer of 2026-12-09 gives the rule itself (see [CBS's correction method](#cbss-correction-method)): session days are Tuesdays and Wednesdays, minus holidays; only the bankruptcies on those days are scaled; a year-end correction restores the annual total. A confirmed rule is tested before any parameter of our own, so v3 is that rule.
    - *v3a, the rule as stated.* Session days = Tuesdays + Wednesdays − holidays on those days; everything else as v2. For complete years the fixed average drops out (see above), so nothing has to be guessed except how the year-end difference is spread (pro rata, as in v1 and v2).
    - *v3b, only if v3a fails.* CBS scales only the Tuesday/Wednesday bankruptcies, and their share is not published. If it is below 100%, the correction is damped, which is the pattern v1 and v2 found. v3b derives that share per type from the uncorrected data, never from CBS's factors.
    - *What it needs.* `dim_periods` counts Wednesdays and Wednesday holidays next to Tuesdays, as separate weekday columns: calendar facts in silver, the rule in `analysis` (see the [roadmap](roadmap.md)).
    - *Why this may explain the damping.* With Tuesdays alone, a fifth Tuesday is a step from 4 to 5 sittings (+25%); with Tuesdays and Wednesdays it is a step of one in 8 to 10 (+11–13%). A holiday Tuesday likewise removes one of about 9 days, not one of 4, which fits the partial loss in v2.
+   - *Result v3a (2026-12-14): a Wednesday does not weigh like a Tuesday.* `analysis.session_day_rebuild_tue_wed` (v2 with `session_days_excl_holidays` = Tuesdays + Wednesdays − holidays on those days as the divisor; `session_days` in this view is the same count including holidays) with two summaries, kept as steps: `analysis.session_day_rebuild_tue_wed_summary` groups by `session_days_excl_holidays` and year (the first look, which showed the spread in the 9-day months), and `analysis.session_day_rebuild_tue_wed_summary_by_tuesdays` adds `tuesdays_excl_holidays` (Tuesday sittings), which explains it. Differences are CBS's factor − predicted.
+     - *9 session days splits on the Tuesday count, in every year 2009–2025, for both types.* 4 Tuesdays + 5 Wednesdays: companies +0.07 to +0.12, sole proprietorships +0.04 to +0.14. 5 Tuesdays + 4 Wednesdays: companies −0.04 to −0.08, sole proprietorships −0.02 to −0.12. Within one row the spread is small. The two months with 5 Tuesdays of which one is a holiday (2013 and 2019 January, New Year's Day) fall in the 4-Tuesday row and fit it (+0.08 and +0.10). CBS's factor follows the Tuesday sittings; a Wednesday counts for much less.
+     - *The damping is still there.* 8 session days (4 + 4): companies −0.03 to 0.00 in nearly every year; 10 (5 + 5): companies 0.00 to +0.05. Same direction as the 4- and 5-Tuesday groups in v1 and v2. Sole proprietorships close to 0, as before.
+     - *A Wednesday holiday hardly counts either.* Months with a holiday on a Wednesday and no Tuesday holiday are predicted far too high a factor: 5 Tuesday sittings and 8 session days (2013, 2019 and 2024 December, Christmas Day on a Wednesday) −0.14 to −0.15 for companies, −0.16 to −0.20 for sole proprietorships; 4 Tuesday sittings and 7 session days (2010, 2016, 2022) −0.11 to −0.16. CBS corrects these months about as if the Wednesday holiday were a normal day.
+     - *Tuesday holidays (3 Tuesday sittings, 6 or 7 session days): mixed,* from −0.15 to +0.16 over 7 months. Too few to read.
+     - *For v3b.* One share for Tuesday and Wednesday bankruptcies together cannot explain a split within the same number of session days, so v3b weighs the two weekdays separately, per type, from the uncorrected data. The formal verdict on v3a comes from the scoring view (decision rule in step 5); with months at ±10% it is not expected to pass.
+   - *Score against the decision rule (2026-12-14).* `analysis.session_day_rebuild_comparison` stacks v1 (`proportional`), v2 (`holidays`), v3a (`tue_wed`) and v3b (`tue_wed_weighted`, added 2026-12-16) per type and month with `pct_diff` = (CBS factor − predicted) ÷ CBS factor; `analysis.session_day_rebuild_score` scores them. 204 months per version and type.
+
+     | Version | Type | Median \|pct_diff\| (≤ 2%) | Within 5% (≥ 95%) | Bias | Limits of agreement | Outside 5% (of which holiday months) |
+     |---|---|---|---|---|---|---|
+     | uncorrected (baseline) | companies | 6.6% | 27.5% | −0.3% | −19.1% to +18.6% | 148 (15) |
+     | uncorrected (baseline) | sole | 7.7% | 20.6% | −0.5% | −22.8% to +21.9% | 162 (15) |
+     | proportional | companies | 2.6% | 91.2% | −0.2% | −9.1% to +8.8% | 18 (11) |
+     | proportional | sole | 2.1% | 88.7% | −0.2% | −9.8% to +9.4% | 23 (11) |
+     | holidays | companies | 2.0% | 90.7% | +0.1% | −6.5% to +6.6% | 19 (9) |
+     | holidays | sole | 1.1% | 92.6% | 0.0% | −5.3% to +5.3% | 15 (6) |
+     | tue_wed | companies | 2.3% | 70.6% | −0.1% | −10.3% to +10.1% | 60 (12) |
+     | tue_wed | sole | 1.9% | 68.1% | −0.2% | −11.9% to +11.5% | 65 (14) |
+     | tue_wed_weighted | companies | 2.0% | 91.2% | +0.1% | −6.4% to +6.6% | 18 (9) |
+     | tue_wed_weighted | sole | 1.0% | 93.1% | 0.0% | −4.5% to +4.4% | 14 (5) |
+
+     - *Against no correction at all (2026-12-16).* `uncorrected` is a baseline, not a rebuild version: the predicted factor is 1 in every month. A typical month is then off by 6.6% (companies) or 7.7% (sole proprietorships). The best version brings the share within 5% from 27.5% to 91.2% and from 20.6% to 93.1%.
+     - *Why not a correlation.* For companies, v2 correlates 0.984 with CBS's factor, while 19 of 204 months are still off by more than 5%.
+     - *No version passes.* Part (b) fails everywhere: at best 93.1% of months within 5% (v3b, sole proprietorships), where 95% is needed. Many misses fall outside holiday months (in v3b 9 of 18 for companies and 9 of 14 for sole proprietorships), so they are not explained. Part (a) holds for v3b (companies 1.97%, sole proprietorships 0.96%), for v2 (companies 1.999%, on the edge; sole proprietorships 1.1%) and for v3a sole proprietorships.
+     - *v3b is the best version, by a small margin.* Against v2 it brings one more month per type within 5%, and it narrows the limits of agreement for sole proprietorships (about ±4.5%, v2 ±5.3%); for companies they stay at about ±6.5%, because a Wednesday weighs almost nothing there. v3a is the worst: it doubles to triples the misses, which are the 9-session-day months and the Wednesday holidays.
+     - *How close (2026-12-16).* The margin each version would need to get 95% of its months inside, companies / sole proprietorships: `proportional` 7.6% / 9.7%, `holidays` 5.8% / 6.4%, `tue_wed` 10.0% / 11.9%, `tue_wed_weighted` 5.8% / 6.0%. So the verdict on v3b depends on where the line is: at 6% it would reach 95% for both types. The line stays at 5%, because it was set before the scores (step 5). That v3a is far off does not depend on it.
+     - *Limits of agreement against the count.* For v3b sole proprietorships the limits of agreement (−4.5% to +4.4%) fall inside 5%, but only 93.1% of the months do (95% needed). The limits assume normally distributed differences, and these have a few large outliers. The decision rule uses the count, so the verdict is the count's.
+     - *Bias is about 0 in every version by construction:* the annual rescaling keeps the yearly totals, so over- and underestimates cancel within each year. The limits of agreement and the share within 5% are what separate the versions.
+     - *v3b checked at both ends (2026-12-16).* `analysis.session_day_rebuild_tue_wed_weighted` is v3a with weighted session days per type ([weights](#the-five-wednesday-effect)). With the Wednesday weight set to 1 it gives v3a's scores, and with 0 it gives v2's, on all 204 months, so v2 and v3a are the two extremes of the same rule.
+     - *Consequence:* v3b was the last planned version, so the rebuild stops here. *The fallback in step 5 is not used (decided 2026-12-16).* It was set on 2026-11-29 and gives every sector CBS's national factor. CBS's answer of 2026-12-09 points out that sectors can have different shares of bankruptcies on Tuesdays and Wednesdays, so one national factor is a weak assumption for sector figures. Instead, the model gets the number of court days per month as an input and estimates their effect from the uncorrected data. The decision rule itself and its verdict stay as they are.
 9. **v4, only if v3 fails: effective session days.** *Written before CBS's answer:* each version is a guess about how courts work: v1 "every Tuesday is one sitting", v2 "minus the Tuesdays that are holidays". v2 still misses in one consistent direction: a fifth Tuesday adds about 18% more bankruptcies, not 25% (see [the five-Tuesday effect](#the-five-tuesday-effect)), CBS corrects companies by less than a full sitting, and a Tuesday holiday removes less than a full sitting. v4 needs a guess that explains this. Two plain ones fit:
    - *Not every bankruptcy waits for Tuesday.* Most are pronounced at the Tuesday sitting, some on other days (a court with another sitting day, an urgent case). A month is then about 4.35 Tuesdays' worth of Tuesday cases plus a fixed part from other days, worth about k Tuesdays. The five-Tuesday ratio r gives k = (5 − 4r) ÷ (r − 1): about 1.6 for companies. A fifth Tuesday adds 1 to about 5.6 instead of to 4 (+18%), and a Tuesday holiday removes 1 from 5.6, so it is a partial loss. Checked against the numbers above only: implied session days about 4.06 / 4.79 for January / March 2009 (measured 4.09 / 4.84) and about 3.3 for a holiday month (measured 3.1–3.5).
    - *A fifth Tuesday is a lighter sitting.* Petitions arrive at a steady rate; an extra sitting clears part of the queue sooner instead of bringing new cases. Every Tuesday counts, but less than proportionally: session days^β, with β ≈ 0.74 for companies.

@@ -88,7 +88,7 @@ The join to `control.load_periods` filters on `table_loaded = '82244ENG'` as wel
 **Downstream of the generated calendar.** The view also holds unpublished periods up to the horizon, so every view that reads it has to say whether it means published periods.
 - `qa.silver_freshness_check` takes "the latest month CBS lists" from `dim_periods` filtered on `is_published`.
 - Views that start from the facts (gold, `qa.silver_complete_grid`, `qa.silver_orphaned_keys`, the drift check) drop unpublished periods through their joins; gold returns 8,988 rows. `qa.silver_duplicate_dimensions` is unaffected. The ingest does not read `dim_periods`.
-- New QA check (to build): every period CBS publishes exists in `dim_periods` (catches keys that don't match CBS's format, or a period type that isn't generated).
+- A CBS period the calendar does not generate (a key in another format, a period type that isn't generated) has no row in `dim_periods`; `qa.silver_orphaned_keys` catches its fact rows, so no separate check is needed.
 
 **Changing a view's columns.** `CREATE OR REPLACE VIEW` can only **add** columns **at the end**. Existing columns must keep their name, type and position; inserting a column in the middle is read as renaming the column that was there, and PostgreSQL refuses (*cannot change name of view column*). Renaming, retyping or removing a column needs `DROP VIEW … CASCADE`, which also drops every view built on it (gold, QA), so those files have to be run again in dependency order. See the rebuild script in the [roadmap](roadmap.md#roadmap). A rename such as `period_date` → `period_start_date` is such a change: every view that reads the old name (gold, QA, analysis) has to be updated and rerun.
 

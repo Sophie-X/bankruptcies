@@ -57,16 +57,15 @@ WITH
             cbs_correction_factor_sole,
             standard_session_days_sole / tuesdays_excl_holidays AS calculated_correction_factor_sole
         FROM c
-    ),
-    e AS (
-        SELECT  
-            period_key,
-            tuesdays_excl_holidays,
-            year,
-            cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
-            cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
-        FROM d
     )
-    SELECT
-    * 
-    FROM e
+SELECT  
+    period_key,
+    tuesdays_excl_holidays,
+    year,
+    cbs_correction_factor_companies,
+    calculated_correction_factor_companies,
+    cbs_correction_factor_sole,
+    calculated_correction_factor_sole,
+    cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
+    cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
+FROM d

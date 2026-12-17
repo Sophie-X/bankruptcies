@@ -10,6 +10,6 @@ SELECT
     type_key,
     typeofbankruptcy,
     pronouncedbankruptcies_1 AS bankruptcies
-from bronze.raw_bankruptcies
+from bronze.raw_82244eng_facts
 WHERE pronouncedbankruptcies_1 < 0
 ;

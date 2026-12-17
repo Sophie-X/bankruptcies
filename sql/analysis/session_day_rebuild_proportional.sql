@@ -62,6 +62,10 @@ SELECT
     period_key,
     tuesdays,
     year,
+    cbs_correction_factor_companies,
+    calculated_correction_factor_companies,
+    cbs_correction_factor_sole,
+    calculated_correction_factor_sole,
     cbs_correction_factor_companies - calculated_correction_factor_companies AS difference_cbs_vs_predicted_companies,
     cbs_correction_factor_sole - calculated_correction_factor_sole AS difference_cbs_vs_predicted_sole
 FROM d
